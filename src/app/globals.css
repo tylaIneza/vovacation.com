@@ -1,0 +1,192 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --animate-fade-up: fade-up 0.6s ease-out both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Brand scales, independent of the semantic tokens above — used for
+     gradients, illustrations, and accents (bg-primary-100, text-gold-700…) */
+  --color-primary-50: #eaf8fe;
+  --color-primary-100: #d2f0fc;
+  --color-primary-200: #a6e1fa;
+  --color-primary-300: #71ccf3;
+  --color-primary-400: #38b3ea;
+  --color-primary-500: #00a1de;
+  --color-primary-600: #0086ba;
+  --color-primary-700: #086a93;
+  --color-primary-800: #0f5575;
+  --color-primary-900: #12455f;
+
+  --color-gold-50: #fffdf0;
+  --color-gold-100: #fff6c9;
+  --color-gold-200: #fdea8d;
+  --color-gold-300: #fbdd4e;
+  --color-gold-400: #fbd524;
+  --color-gold-500: #fad201;
+  --color-gold-600: #d1ae00;
+  --color-gold-700: #a88c00;
+  --color-gold-800: #7f6900;
+  --color-gold-900: #5c4c00;
+
+  --color-green-50: #eaf6ef;
+  --color-green-100: #c9e8d4;
+  --color-green-200: #96d0ac;
+  --color-green-300: #5fae80;
+  --color-green-400: #388a5e;
+  --color-green-500: #20603d;
+  --color-green-600: #1b4f33;
+  --color-green-700: #163f29;
+  --color-green-800: #112f1f;
+  --color-green-900: #0b2014;
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: #f8fafc;
+  --foreground: #1e293b;
+  --card: #ffffff;
+  --card-foreground: #1e293b;
+  --popover: #ffffff;
+  --popover-foreground: #1e293b;
+  --primary: #00a1de;
+  --primary-foreground: #ffffff;
+  --secondary: #20603d;
+  --secondary-foreground: #ffffff;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #fad201;
+  --accent-foreground: #1e293b;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #00a1de;
+  --chart-1: #00a1de;
+  --chart-2: #20603d;
+  --chart-3: #fad201;
+  --chart-4: #38b3ea;
+  --chart-5: #5fae80;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1e293b;
+  --sidebar-primary: #00a1de;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fad201;
+  --sidebar-accent-foreground: #1e293b;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #00a1de;
+}
+
+.dark {
+  --background: #0b1220;
+  --foreground: #f1f5f9;
+  --card: #111a2c;
+  --card-foreground: #f1f5f9;
+  --popover: #111a2c;
+  --popover-foreground: #f1f5f9;
+  --primary: #38b3ea;
+  --primary-foreground: #0b1220;
+  --secondary: #388a5e;
+  --secondary-foreground: #f1f5f9;
+  --muted: #1a2436;
+  --muted-foreground: #94a3b8;
+  --accent: #fad201;
+  --accent-foreground: #0b1220;
+  --destructive: #f87171;
+  --destructive-foreground: #0b1220;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #38b3ea;
+  --chart-1: #38b3ea;
+  --chart-2: #5fae80;
+  --chart-3: #fad201;
+  --chart-4: #71ccf3;
+  --chart-5: #96d0ac;
+  --sidebar: #111a2c;
+  --sidebar-foreground: #f1f5f9;
+  --sidebar-primary: #38b3ea;
+  --sidebar-primary-foreground: #0b1220;
+  --sidebar-accent: #fad201;
+  --sidebar-accent-foreground: #0b1220;
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: #38b3ea;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}

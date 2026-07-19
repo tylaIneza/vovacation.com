@@ -1,0 +1,95 @@
+import type { Metadata } from "next";
+import { SlidersHorizontal } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { searchProperties } from "@/services/search.service";
+import { parseSearchFilters } from "@/types/search";
+import { SearchFilters } from "@/components/search/search-filters";
+import { SearchSort } from "@/components/search/search-sort";
+import { PropertyResultCard } from "@/components/search/property-result-card";
+import { SearchMapPlaceholder } from "@/components/search/search-map-placeholder";
+import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+
+export const metadata: Metadata = { title: "Search stays" };
+export const dynamic = "force-dynamic";
+
+interface SearchPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function SearchPage({ searchParams }: SearchPageProps) {
+  const rawParams = await searchParams;
+  const filters = parseSearchFilters(rawParams);
+
+  const [{ results, total, pageSize }, amenities] = await Promise.all([
+    searchProperties(filters),
+    prisma.amenity.findMany({ orderBy: { name: "asc" }, take: 12 }).catch(() => []),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold">
+            {filters.destination ? `Stays in ${filters.destination}` : "Search results"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {total} propert{total === 1 ? "y" : "ies"} found
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button variant="outline" className="gap-2 lg:hidden">
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-80 overflow-y-auto">
+              <SheetTitle>Filters</SheetTitle>
+              <div className="mt-6">
+                <SearchFilters amenities={amenities} />
+              </div>
+            </SheetContent>
+          </Sheet>
+          <SearchSort />
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr_320px]">
+        <aside className="hidden lg:block">
+          <SearchFilters amenities={amenities} />
+        </aside>
+
+        <div className="space-y-4">
+          {results.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
+              No stays match your filters yet. Try widening your search.
+            </div>
+          ) : (
+            results.map((property) => <PropertyResultCard key={property.id} {...property} />)
+          )}
+
+          {totalPages > 1 ? (
+            <p className="pt-4 text-center text-sm text-muted-foreground">
+              Page {filters.page} of {totalPages}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="hidden lg:block">
+          <SearchMapPlaceholder
+            points={results.map((r) => ({
+              id: r.id,
+              name: r.name,
+              latitude: r.latitude,
+              longitude: r.longitude,
+            }))}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

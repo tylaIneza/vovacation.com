@@ -1,0 +1,562 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------------------------------------------------------------------------
+// Auth (NextAuth / Auth.js models)
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  HOTEL_OWNER
+  CUSTOMER
+}
+
+model User {
+  id               String    @id @default(cuid())
+  firstName        String
+  lastName         String
+  email            String    @unique
+  passwordHash     String? // null when the user only signs in via OAuth
+  phone            String?
+  avatar           String?
+  role             UserRole  @default(CUSTOMER)
+  emailVerified    DateTime?
+  countryId        String? // set at registration; nullable so existing/seeded users aren't broken
+  businessName     String? // HOTEL_OWNER only, optional per registration spec
+  termsAcceptedAt  DateTime? // ToS/Privacy consent timestamp, recorded at public registration
+  twoFactorEnabled Boolean   @default(false)
+  twoFactorSecret  String? // schema-ready; verification flow is a separate future pass
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime? // soft delete
+
+  country  Country?     @relation(fields: [countryId], references: [id])
+  accounts Account[]
+  sessions Session[]
+  profile  UserProfile?
+
+  propertiesOwned    Property[]        @relation("PropertyOwner")
+  propertiesReviewed Property[]        @relation("PropertyReviewer")
+  bookings           Booking[]
+  payments           Payment[]
+  reviews            Review[]
+  wishlist           Wishlist[]
+  savedSearches      SavedSearch[]
+  notifications      Notification[]
+  adminLogs          AdminLog[]        @relation("AdminLogActor")
+  permissions        AdminPermission[] @relation("AdminPermissionUser")
+  permissionsGranted AdminPermission[] @relation("AdminPermissionGrantedBy")
+
+  @@index([role])
+  @@index([deletedAt])
+  @@index([countryId])
+}
+
+model UserProfile {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  nationality       String?
+  dateOfBirth       DateTime? @db.Date
+  preferredLanguage String?   @default("en")
+  preferredCurrency String?   @default("USD")
+  createdAt         DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ---------------------------------------------------------------------------
+// Location hierarchy — Country > City > Destination.
+// Destination is a curated landing-page entity (used for homepage marketing
+// cards); Property links directly to Country + City so search/filtering
+// doesn't depend on a destination page existing.
+// ---------------------------------------------------------------------------
+
+model Country {
+  id   String  @id @default(cuid())
+  name String  @unique
+  code String  @unique // ISO 3166-1 alpha-2, e.g. "RW"
+  flag String? // emoji or flag image URL
+
+  cities     City[]
+  properties Property[]
+  users      User[]
+}
+
+model City {
+  id        String @id @default(cuid())
+  countryId String
+  name      String
+  latitude  Float?
+  longitude Float?
+
+  country      Country       @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  destinations Destination[]
+  properties   Property[]
+
+  @@unique([countryId, name])
+  @@index([countryId])
+}
+
+model Destination {
+  id          String   @id @default(cuid())
+  cityId      String
+  title       String
+  slug        String   @unique
+  description String?  @db.Text
+  image       String?
+  featured    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  city City @relation(fields: [cityId], references: [id], onDelete: Cascade)
+
+  @@index([cityId])
+  @@index([featured])
+}
+
+// ---------------------------------------------------------------------------
+// Property system
+// ---------------------------------------------------------------------------
+
+enum PropertyType {
+  HOTEL
+  RESORT
+  APARTMENT
+  VILLA
+  GUEST_HOUSE
+  HOLIDAY_HOME
+}
+
+enum PropertyStatus {
+  DRAFT
+  PENDING // legacy pre-partner-onboarding value; new submissions use SUBMITTED
+  SUBMITTED
+  APPROVED
+  CHANGES_REQUESTED
+  REJECTED
+  SUSPENDED
+  ARCHIVED
+}
+
+model Property {
+  id                 String         @id @default(cuid())
+  ownerId            String // an ADMIN's id (admin-managed inventory) or a HOTEL_OWNER's id (partner-submitted)
+  name               String
+  slug               String         @unique
+  description        String?        @db.Text
+  propertyType       PropertyType
+  starRating         Int?
+  countryId          String
+  cityId             String
+  address            String?
+  latitude           Float?
+  longitude          Float?
+  phone              String?
+  email              String?
+  status             PropertyStatus @default(DRAFT)
+  featured           Boolean        @default(false)
+  submittedAt        DateTime? // when the owner last submitted this property for review
+  reviewedAt         DateTime?
+  reviewedById       String? // the admin/super admin who made the last APPROVE/REJECT/CHANGES_REQUESTED decision
+  rejectionReason    String?        @db.Text // set on REJECTED/CHANGES_REQUESTED so the owner knows what to fix
+  checkInTime        String? // e.g. "14:00"
+  checkOutTime       String? // e.g. "11:00"
+  cancellationPolicy String?        @db.Text
+  paymentPolicy      String?        @db.Text
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime? // soft delete
+
+  owner      User    @relation("PropertyOwner", fields: [ownerId], references: [id])
+  reviewedBy User?   @relation("PropertyReviewer", fields: [reviewedById], references: [id])
+  country    Country @relation(fields: [countryId], references: [id])
+  city       City    @relation(fields: [cityId], references: [id])
+
+  images       PropertyImage[]
+  amenities    PropertyAmenity[]
+  rooms        Room[]
+  bookings     Booking[]
+  reviews      Review[]
+  wishlistedBy Wishlist[]
+
+  @@index([ownerId])
+  @@index([countryId])
+  @@index([cityId])
+  @@index([propertyType])
+  @@index([status])
+  @@index([featured])
+  @@index([deletedAt])
+  @@index([reviewedById])
+}
+
+model PropertyImage {
+  id         String  @id @default(cuid())
+  propertyId String
+  url        String
+  altText    String?
+  order      Int     @default(0)
+  isCover    Boolean @default(false)
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+}
+
+model Amenity {
+  id   String  @id @default(cuid())
+  name String  @unique
+  icon String?
+
+  properties PropertyAmenity[]
+}
+
+model PropertyAmenity {
+  propertyId String
+  amenityId  String
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity  Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, amenityId])
+  @@index([amenityId])
+}
+
+// ---------------------------------------------------------------------------
+// Room system
+// ---------------------------------------------------------------------------
+
+enum RoomStatus {
+  AVAILABLE
+  UNAVAILABLE
+  MAINTENANCE
+}
+
+model Room {
+  id               String     @id @default(cuid())
+  propertyId       String
+  name             String // e.g. "Deluxe Room", "Family Suite", "Presidential Suite"
+  description      String?    @db.Text
+  maxGuests        Int        @default(2)
+  beds             Int        @default(1)
+  bathroomCount    Int        @default(1)
+  size             Int? // sqm
+  pricePerNight    Decimal    @db.Decimal(10, 2)
+  currency         String     @default("USD")
+  quantity         Int        @default(1)
+  status           RoomStatus @default(AVAILABLE)
+  freeCancellation Boolean    @default(true)
+  payAtProperty    Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  deletedAt        DateTime? // soft delete
+
+  property     Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  images       RoomImage[]
+  availability RoomAvailability[]
+  bookings     Booking[]
+
+  @@index([propertyId])
+  @@index([status])
+}
+
+model RoomImage {
+  id      String  @id @default(cuid())
+  roomId  String
+  url     String
+  altText String?
+  order   Int     @default(0)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+// Daily inventory + pricing calendar per room — drives search availability.
+model RoomAvailability {
+  id            String   @id @default(cuid())
+  roomId        String
+  date          DateTime @db.Date
+  totalUnits    Int
+  bookedUnits   Int      @default(0)
+  priceOverride Decimal? @db.Decimal(10, 2)
+  isBlocked     Boolean  @default(false)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, date])
+  @@index([date])
+}
+
+// ---------------------------------------------------------------------------
+// Booking system
+// ---------------------------------------------------------------------------
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  REFUNDED
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  bookingNumber String        @unique
+  userId        String
+  propertyId    String
+  roomId        String
+  checkInDate   DateTime      @db.Date
+  checkOutDate  DateTime      @db.Date
+  adults        Int           @default(1)
+  children      Int           @default(0)
+  totalAmount   Decimal       @db.Decimal(10, 2)
+  currency      String        @default("USD")
+  status        BookingStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id])
+  property Property @relation(fields: [propertyId], references: [id])
+  room     Room     @relation(fields: [roomId], references: [id])
+  payment  Payment?
+  review   Review?
+
+  @@index([userId])
+  @@index([propertyId])
+  @@index([roomId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Payment system
+// ---------------------------------------------------------------------------
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  bookingId     String        @unique
+  userId        String
+  amount        Decimal       @db.Decimal(10, 2)
+  currency      String        @default("USD")
+  provider      String? // e.g. "stripe"
+  transactionId String?       @unique
+  status        PaymentStatus @default(PENDING)
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Reviews
+// ---------------------------------------------------------------------------
+
+model Review {
+  id          String   @id @default(cuid())
+  userId      String
+  propertyId  String
+  bookingId   String?  @unique
+  rating      Int // 1-5 overall
+  cleanliness Int? // 1-5 breakdown, optional
+  comfort     Int?
+  location    Int?
+  facilities  Int?
+  staff       Int?
+  title       String?
+  comment     String?  @db.Text
+  approved    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  booking  Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([propertyId])
+  @@index([approved])
+}
+
+// ---------------------------------------------------------------------------
+// Wishlist
+// ---------------------------------------------------------------------------
+
+model Wishlist {
+  id         String   @id @default(cuid())
+  userId     String
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, propertyId])
+}
+
+model SavedSearch {
+  id          String    @id @default(cuid())
+  userId      String
+  destination String?
+  checkIn     DateTime? @db.Date
+  checkOut    DateTime? @db.Date
+  guests      Int?
+  filters     Json?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String   @db.Text
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+}
+
+// ---------------------------------------------------------------------------
+// Coupons
+// ---------------------------------------------------------------------------
+
+enum CouponDiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+model Coupon {
+  id           String             @id @default(cuid())
+  code         String             @unique
+  discountType CouponDiscountType
+  value        Decimal            @db.Decimal(10, 2)
+  expiryDate   DateTime?
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+
+  @@index([active])
+}
+
+// ---------------------------------------------------------------------------
+// Admin system
+// ---------------------------------------------------------------------------
+
+// SUPER_ADMIN always has every permission implicitly and never needs a row
+// here. A few values (commissions/payouts/SEO/support/settings) have no
+// enforcement point yet since those subsystems don't exist — they exist so
+// the permission-assignment UI is forward-compatible, not to fake features.
+enum Permission {
+  MANAGE_USERS
+  MANAGE_ADMINS
+  MANAGE_PROPERTIES
+  APPROVE_PROPERTIES
+  MANAGE_BOOKINGS
+  MANAGE_PAYMENTS
+  MANAGE_REFUNDS
+  MANAGE_COMMISSIONS
+  MANAGE_PAYOUTS
+  MANAGE_REVIEWS
+  MANAGE_DESTINATIONS
+  MANAGE_CONTENT
+  MANAGE_PROMOTIONS
+  MANAGE_SEO
+  MANAGE_SUPPORT
+  VIEW_ANALYTICS
+  MANAGE_SETTINGS
+  VIEW_AUDIT_LOGS
+}
+
+model AdminPermission {
+  id          String     @id @default(cuid())
+  userId      String
+  permission  Permission
+  grantedById String
+  grantedAt   DateTime   @default(now())
+
+  user      User @relation("AdminPermissionUser", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User @relation("AdminPermissionGrantedBy", fields: [grantedById], references: [id])
+
+  @@unique([userId, permission])
+  @@index([userId])
+}
+
+model AdminLog {
+  id          String   @id @default(cuid())
+  adminId     String
+  action      String
+  entityType  String?
+  entityId    String?
+  description String?  @db.Text
+  ipAddress   String?
+  userAgent   String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  admin User @relation("AdminLogActor", fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
