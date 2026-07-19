@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
-import { requireHotelOwner, assertOwnsProperty } from "@/lib/authorization";
+import { requireHotelOwner, assertOwnsProperty, ForbiddenError } from "@/lib/authorization";
 import { recordAuditLog } from "@/lib/audit-log";
 import { propertySchema, roomSchema, type PropertyInput, type RoomInput } from "@/features/admin/schemas";
 
@@ -25,6 +25,26 @@ async function requireOwnedProperty(propertyId: string) {
   const isAdmin = session.user.role === "ADMIN" || session.user.role === "SUPER_ADMIN";
   await assertOwnsProperty(session.user.id, propertyId, isAdmin);
   return session;
+}
+
+/**
+ * A propertyId passed alongside a roomId/imageId only proves the caller owns
+ * *that* property — it says nothing about which property the roomId/imageId
+ * actually belongs to. Every action that takes both must check this, or an
+ * owner of any one property could mutate another owner's room/image by ID.
+ */
+async function assertRoomBelongsToProperty(roomId: string, propertyId: string) {
+  const room = await prisma.room.findUnique({ where: { id: roomId }, select: { propertyId: true } });
+  if (!room || room.propertyId !== propertyId) {
+    throw new ForbiddenError("This room doesn't belong to that property");
+  }
+}
+
+async function assertImageBelongsToProperty(imageId: string, propertyId: string) {
+  const image = await prisma.propertyImage.findUnique({ where: { id: imageId }, select: { propertyId: true } });
+  if (!image || image.propertyId !== propertyId) {
+    throw new ForbiddenError("This image doesn't belong to that property");
+  }
 }
 
 /**
@@ -199,6 +219,7 @@ export async function createMyRoom(propertyId: string, input: RoomInput) {
 export async function updateMyRoom(roomId: string, propertyId: string, input: RoomInput) {
   const check = await requireEditableProperty(propertyId);
   if (!check.success) return check;
+  await assertRoomBelongsToProperty(roomId, propertyId);
   const parsed = roomSchema.safeParse(input);
   if (!parsed.success) return { success: false as const, error: firstError(parsed.error, "Invalid input") };
 
@@ -210,6 +231,7 @@ export async function updateMyRoom(roomId: string, propertyId: string, input: Ro
 export async function deleteMyRoom(roomId: string, propertyId: string) {
   const check = await requireEditableProperty(propertyId);
   if (!check.success) return check;
+  await assertRoomBelongsToProperty(roomId, propertyId);
   await prisma.room.update({ where: { id: roomId }, data: { deletedAt: new Date() } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
   return { success: true as const };
@@ -222,6 +244,7 @@ export async function setMyRoomAvailability(
 ) {
   const check = await requireEditableProperty(propertyId);
   if (!check.success) return check;
+  await assertRoomBelongsToProperty(roomId, propertyId);
 
   const start = new Date(input.startDate);
   const end = new Date(input.endDate);
@@ -293,6 +316,7 @@ export async function uploadMyPropertyImage(propertyId: string, formData: FormDa
 export async function deleteMyPropertyImage(imageId: string, propertyId: string) {
   const check = await requireEditableProperty(propertyId);
   if (!check.success) return check;
+  await assertImageBelongsToProperty(imageId, propertyId);
   await prisma.propertyImage.delete({ where: { id: imageId } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
   return { success: true as const };
@@ -301,6 +325,7 @@ export async function deleteMyPropertyImage(imageId: string, propertyId: string)
 export async function setMyCoverImage(imageId: string, propertyId: string) {
   const check = await requireEditableProperty(propertyId);
   if (!check.success) return check;
+  await assertImageBelongsToProperty(imageId, propertyId);
   await prisma.$transaction([
     prisma.propertyImage.updateMany({ where: { propertyId }, data: { isCover: false } }),
     prisma.propertyImage.update({ where: { id: imageId }, data: { isCover: true } }),

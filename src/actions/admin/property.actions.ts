@@ -8,7 +8,6 @@ import { recordAuditLog } from "@/lib/audit-log";
 import {
   propertySchema,
   roomSchema,
-  PROPERTY_STATUS_OPTIONS,
   type PropertyInput,
   type RoomInput,
 } from "@/features/admin/schemas";
@@ -91,22 +90,6 @@ export async function updateProperty(propertyId: string, input: PropertyInput) {
   return { success: true as const };
 }
 
-export async function updatePropertyStatus(propertyId: string, status: (typeof PROPERTY_STATUS_OPTIONS)[number]) {
-  const session = await requirePermission("APPROVE_PROPERTIES");
-  const property = await prisma.property.update({ where: { id: propertyId }, data: { status } });
-
-  await recordAuditLog({
-    actorId: session.user.id,
-    action: `PROPERTY_STATUS_${status}`,
-    entityType: "Property",
-    entityId: propertyId,
-    description: `Set "${property.name}" status to ${status}`,
-  });
-
-  revalidatePath("/admin/properties");
-  return { success: true as const };
-}
-
 type ReviewDecision = "APPROVED" | "REJECTED" | "CHANGES_REQUESTED" | "SUSPENDED" | "ARCHIVED";
 
 /**
@@ -176,8 +159,17 @@ export async function reviewProperty(propertyId: string, decision: ReviewDecisio
 }
 
 export async function toggleFeatured(propertyId: string, featured: boolean) {
-  await requirePermission("MANAGE_PROPERTIES");
-  await prisma.property.update({ where: { id: propertyId }, data: { featured } });
+  const session = await requirePermission("MANAGE_PROPERTIES");
+  const property = await prisma.property.update({ where: { id: propertyId }, data: { featured } });
+
+  await recordAuditLog({
+    actorId: session.user.id,
+    action: featured ? "FEATURE_PROPERTY" : "UNFEATURE_PROPERTY",
+    entityType: "Property",
+    entityId: propertyId,
+    description: `${featured ? "Featured" : "Unfeatured"} "${property.name}"`,
+  });
+
   revalidatePath("/admin/properties");
   return { success: true as const };
 }

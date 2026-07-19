@@ -17,24 +17,38 @@ enum UserRole {
   CUSTOMER
 }
 
+// HOTEL_OWNER accounts only. New registrations start PENDING and are blocked
+// from submitting a property for review until a Super Admin approves them
+// (see submitMyPropertyForReview). Pre-existing owners are backfilled to
+// APPROVED by the migration that adds this column — see migration.sql.
+enum OwnerVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
-  id               String    @id @default(cuid())
-  firstName        String
-  lastName         String
-  email            String    @unique
-  passwordHash     String? // null when the user only signs in via OAuth
-  phone            String?
-  avatar           String?
-  role             UserRole  @default(CUSTOMER)
-  emailVerified    DateTime?
-  countryId        String? // set at registration; nullable so existing/seeded users aren't broken
-  businessName     String? // HOTEL_OWNER only, optional per registration spec
-  termsAcceptedAt  DateTime? // ToS/Privacy consent timestamp, recorded at public registration
-  twoFactorEnabled Boolean   @default(false)
-  twoFactorSecret  String? // schema-ready; verification flow is a separate future pass
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  deletedAt        DateTime? // soft delete
+  id                 String                   @id @default(cuid())
+  firstName          String
+  lastName           String
+  email              String                   @unique
+  passwordHash       String? // null when the user only signs in via OAuth
+  phone              String?
+  avatar             String?
+  role               UserRole                 @default(CUSTOMER)
+  emailVerified      DateTime?
+  countryId          String? // set at registration; nullable so existing/seeded users aren't broken
+  businessName       String? // HOTEL_OWNER only, optional per registration spec
+  termsAcceptedAt    DateTime? // ToS/Privacy consent timestamp, recorded at public registration
+  twoFactorEnabled   Boolean                  @default(false)
+  twoFactorSecret    String? // schema-ready; verification flow is a separate future pass
+  verificationStatus OwnerVerificationStatus? @default(PENDING) // HOTEL_OWNER only; null/irrelevant for other roles
+  verificationNote   String?                  @db.Text // reason captured on reject
+  verifiedAt         DateTime?
+  verifiedById       String?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  deletedAt          DateTime? // soft delete
 
   country  Country?     @relation(fields: [countryId], references: [id])
   accounts Account[]
@@ -56,6 +70,7 @@ model User {
   @@index([role])
   @@index([deletedAt])
   @@index([countryId])
+  @@index([verificationStatus])
 }
 
 model UserProfile {
@@ -406,11 +421,20 @@ model Payment {
 // Reviews
 // ---------------------------------------------------------------------------
 
+// PENDING: awaiting moderation. APPROVED: shown publicly. HIDDEN: moderated
+// away by an admin, but the row is preserved (see hideReview) rather than
+// deleted — review content and its audit trail must both survive moderation.
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
 model Review {
-  id          String   @id @default(cuid())
+  id          String       @id @default(cuid())
   userId      String
   propertyId  String
-  bookingId   String?  @unique
+  bookingId   String?      @unique
   rating      Int // 1-5 overall
   cleanliness Int? // 1-5 breakdown, optional
   comfort     Int?
@@ -418,16 +442,16 @@ model Review {
   facilities  Int?
   staff       Int?
   title       String?
-  comment     String?  @db.Text
-  approved    Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  comment     String?      @db.Text
+  status      ReviewStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   booking  Booking? @relation(fields: [bookingId], references: [id])
 
   @@index([propertyId])
-  @@index([approved])
+  @@index([status])
 }
 
 // ---------------------------------------------------------------------------
@@ -498,6 +522,19 @@ model Coupon {
   createdAt    DateTime           @default(now())
 
   @@index([active])
+}
+
+// ---------------------------------------------------------------------------
+// Platform settings — a single-row config table (id is always "singleton").
+// Currently holds only the commission rate; Super-Admin-only to change
+// (see updateCommissionRate) since it affects every owner's earnings math.
+// ---------------------------------------------------------------------------
+
+model PlatformSettings {
+  id             String   @id @default("singleton")
+  commissionRate Decimal  @default(10.00) @db.Decimal(5, 2) // percent, e.g. 10.00 = 10%
+  updatedAt      DateTime @updatedAt
+  updatedById    String?
 }
 
 // ---------------------------------------------------------------------------

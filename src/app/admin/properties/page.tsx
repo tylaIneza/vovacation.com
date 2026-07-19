@@ -111,7 +111,11 @@ export default async function AdminPropertiesPage({ searchParams }: PropertiesPa
                     <PropertyStatusBadge status={property.status} />
                   </TableCell>
                   <TableCell className="text-right">
-                    <PropertyRowActions propertyId={property.id} featured={property.featured} />
+                    <PropertyRowActions
+                      propertyId={property.id}
+                      featured={property.featured}
+                      status={property.status}
+                    />
                   </TableCell>
                 </TableRow>
               ))

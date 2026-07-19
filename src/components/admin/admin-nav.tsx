@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useSession, signOut } from "next-auth/react";
 import {
   LayoutDashboard,
   Building2,
@@ -14,6 +14,7 @@ import {
   Tag,
   BarChart3,
   ScrollText,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +54,13 @@ export function AdminNav() {
           </Link>
         );
       })}
+      <button
+        onClick={() => signOut()}
+        className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-white/60 transition-colors hover:bg-white/5 hover:text-white"
+      >
+        <LogOut className="h-4 w-4" />
+        Sign out
+      </button>
     </nav>
   );
 }
