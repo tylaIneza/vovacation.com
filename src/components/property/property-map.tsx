@@ -1,9 +1,12 @@
 import { MapPin, Utensils, Landmark, Plane, ShoppingBag } from "lucide-react";
+import { LeafletMapLoader } from "@/components/map/leaflet-map-loader";
 
 interface PropertyMapProps {
   address: string | null;
   cityName: string;
   countryName: string;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 const NEARBY_CATEGORIES = [
@@ -13,9 +16,11 @@ const NEARBY_CATEGORIES = [
   { icon: ShoppingBag, label: "Shopping centers" },
 ];
 
-// Real geocoding/places data needs a maps API key that isn't configured yet —
-// this shows the section structure honestly rather than inventing fake POIs.
-export function PropertyMap({ address, cityName, countryName }: PropertyMapProps) {
+// Real nearby-places data needs a Places API key that isn't configured yet —
+// that section shows its structure honestly rather than inventing fake POIs.
+export function PropertyMap({ address, cityName, countryName, latitude, longitude }: PropertyMapProps) {
+  const hasCoordinates = latitude != null && longitude != null;
+
   return (
     <div>
       <h2 className="font-display text-xl font-semibold">Location</h2>
@@ -24,12 +29,24 @@ export function PropertyMap({ address, cityName, countryName }: PropertyMapProps
         {cityName}, {countryName}
       </p>
 
-      <div className="mt-4 flex h-64 items-center justify-center rounded-xl border border-border bg-gradient-to-br from-primary-50 to-green-50">
-        <div className="flex flex-col items-center gap-2 text-muted-foreground">
-          <MapPin className="h-8 w-8 text-primary" />
-          <p className="text-sm">Connect Mapbox or Google Maps for an interactive map.</p>
+      {hasCoordinates ? (
+        <div className="relative isolate z-0 mt-4 h-64 overflow-hidden rounded-xl border border-border">
+          <LeafletMapLoader
+            lat={latitude}
+            lng={longitude}
+            zoom={15}
+            interactive
+            className="h-full w-full"
+          />
         </div>
-      </div>
+      ) : (
+        <div className="mt-4 flex h-64 items-center justify-center rounded-xl border border-border bg-gradient-to-br from-primary-50 to-green-50">
+          <div className="flex flex-col items-center gap-2 text-muted-foreground">
+            <MapPin className="h-8 w-8 text-primary" />
+            <p className="text-sm">This property hasn&apos;t set an exact location yet.</p>
+          </div>
+        </div>
+      )}
 
       <div className="mt-6">
         <h3 className="text-sm font-medium">Nearby</h3>

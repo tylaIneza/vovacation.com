@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Separator } from "@/components/ui/separator";
 import { PropertyStatusBadge } from "@/components/admin/property-status-badge";
+import { PropertyRowActions } from "@/components/admin/property-row-actions";
 import {
   getAdminPropertyById,
   getCountriesWithCities,
@@ -31,9 +32,12 @@ export default async function EditPropertyPage({ params }: EditPropertyPageProps
 
   return (
     <div className="max-w-3xl space-y-8">
-      <div className="flex items-center gap-3">
-        <h1 className="font-display text-2xl font-bold">{property.name}</h1>
-        <PropertyStatusBadge status={property.status} />
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="font-display text-2xl font-bold">{property.name}</h1>
+          <PropertyStatusBadge status={property.status} />
+        </div>
+        <PropertyRowActions propertyId={property.id} featured={property.featured} status={property.status} />
       </div>
 
       <section>
@@ -50,6 +54,8 @@ export default async function EditPropertyPage({ params }: EditPropertyPageProps
               countryId: property.countryId,
               cityId: property.cityId,
               address: property.address ?? "",
+              latitude: property.latitude ?? undefined,
+              longitude: property.longitude ?? undefined,
               starRating: property.starRating ?? undefined,
               phone: property.phone ?? "",
               email: property.email ?? "",

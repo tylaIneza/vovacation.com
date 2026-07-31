@@ -5,7 +5,7 @@ export async function getCountries() {
   try {
     return await prisma.country.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, flag: true },
+      select: { id: true, name: true, flag: true, code: true },
     });
   } catch {
     return [];

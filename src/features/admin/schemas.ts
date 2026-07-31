@@ -31,6 +31,8 @@ export const propertySchema = z.object({
   countryId: z.string().min(1, "Select a country"),
   cityId: z.string().min(1, "Select a city"),
   address: z.string().optional(),
+  latitude: z.number().min(-90, "Invalid latitude").max(90, "Invalid latitude").optional(),
+  longitude: z.number().min(-180, "Invalid longitude").max(180, "Invalid longitude").optional(),
   starRating: z.number().int().min(0).max(5).optional(),
   phone: z.string().optional(),
   email: z.string().email("Enter a valid email").optional().or(z.literal("")),

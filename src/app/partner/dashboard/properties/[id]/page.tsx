@@ -60,6 +60,8 @@ export default async function EditPartnerPropertyPage({ params }: EditPartnerPro
               countryId: property.countryId,
               cityId: property.cityId,
               address: property.address ?? "",
+              latitude: property.latitude ?? undefined,
+              longitude: property.longitude ?? undefined,
               starRating: property.starRating ?? undefined,
               phone: property.phone ?? "",
               email: property.email ?? "",

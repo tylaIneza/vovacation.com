@@ -10,6 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LocationPicker } from "@/components/property/location-picker";
+import { CityCombobox } from "@/components/property/city-combobox";
+import { prefillCallingCode } from "@/features/auth/lib/phone";
+import { reverseGeocodeLocation } from "@/actions/geocode.actions";
 import { createProperty, updateProperty } from "@/actions/admin/property.actions";
 import { propertySchema, PROPERTY_TYPE_OPTIONS, type PropertyInput } from "@/features/admin/schemas";
 import type { getCountriesWithCities } from "@/services/admin/property.service";
@@ -20,15 +24,17 @@ interface PropertyFormProps {
   defaultValues?: Partial<PropertyInput>;
 }
 
-export function PropertyForm({ countries, propertyId, defaultValues }: PropertyFormProps) {
+export function PropertyForm({ countries: initialCountries, propertyId, defaultValues }: PropertyFormProps) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [countries, setCountries] = useState(initialCountries);
 
   const {
     register,
     handleSubmit,
     control,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<PropertyInput>({
     resolver: zodResolver(propertySchema),
@@ -40,6 +46,45 @@ export function PropertyForm({ countries, propertyId, defaultValues }: PropertyF
 
   const selectedCountryId = watch("countryId");
   const cities = countries.find((c) => c.id === selectedCountryId)?.cities ?? [];
+  const selectedCity = cities.find((c) => c.id === watch("cityId"));
+  const fallbackCenter =
+    selectedCity?.latitude != null && selectedCity?.longitude != null
+      ? { lat: selectedCity.latitude, lng: selectedCity.longitude }
+      : null;
+  const latitude = watch("latitude");
+  const longitude = watch("longitude");
+
+  async function handleLocate(lat: number, lng: number) {
+    const result = await reverseGeocodeLocation(lat, lng);
+    if (!result.success) {
+      toast.error(result.error);
+      return;
+    }
+
+    setValue("countryId", result.countryId, { shouldValidate: true, shouldDirty: true });
+    const prefill = prefillCallingCode(result.countryId, countries, watch("phone"));
+    if (prefill) setValue("phone", prefill, { shouldValidate: true, shouldDirty: true });
+
+    if (result.city) {
+      const city = result.city;
+      setCountries((prev) =>
+        prev.map((country) =>
+          country.id === result.countryId
+            ? {
+                ...country,
+                cities: country.cities.some((c) => c.id === city.id)
+                  ? country.cities
+                  : [...country.cities, city].sort((a, b) => a.name.localeCompare(b.name)),
+              }
+            : country,
+        ),
+      );
+      setValue("cityId", city.id, { shouldValidate: true, shouldDirty: true });
+      toast.success(`Set to ${city.name}, ${result.countryName}`);
+    } else {
+      toast.message(`Detected ${result.countryName} — select a city`);
+    }
+  }
 
   async function onSubmit(values: PropertyInput) {
     setSubmitting(true);
@@ -110,7 +155,14 @@ export function PropertyForm({ countries, propertyId, defaultValues }: PropertyF
             control={control}
             name="countryId"
             render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
+              <Select
+                value={field.value}
+                onValueChange={(value) => {
+                  field.onChange(value);
+                  const prefill = prefillCallingCode(value, countries, watch("phone"));
+                  if (prefill) setValue("phone", prefill, { shouldValidate: true, shouldDirty: true });
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select country" />
                 </SelectTrigger>
@@ -135,21 +187,24 @@ export function PropertyForm({ countries, propertyId, defaultValues }: PropertyF
             control={control}
             name="cityId"
             render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange} disabled={!selectedCountryId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select city" />
-                </SelectTrigger>
-                <SelectContent>
-                  {cities.map((city) => (
-                    <SelectItem key={city.id} value={city.id}>
-                      {city.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CityCombobox
+                cities={cities}
+                countryId={selectedCountryId}
+                value={field.value}
+                onChange={field.onChange}
+                onCityCreated={(city) => {
+                  setCountries((prev) =>
+                    prev.map((country) =>
+                      country.id === selectedCountryId
+                        ? { ...country, cities: [...country.cities, city].sort((a, b) => a.name.localeCompare(b.name)) }
+                        : country,
+                    ),
+                  );
+                }}
+                error={errors.cityId?.message}
+              />
             )}
           />
-          {errors.cityId ? <p className="text-sm text-destructive">{errors.cityId.message}</p> : null}
         </div>
       </div>
 
@@ -169,6 +224,19 @@ export function PropertyForm({ countries, propertyId, defaultValues }: PropertyF
           />
         </div>
       </div>
+
+      <LocationPicker
+        latitude={latitude}
+        longitude={longitude}
+        onChange={(lat, lng) => {
+          setValue("latitude", lat, { shouldValidate: true, shouldDirty: true });
+          setValue("longitude", lng, { shouldValidate: true, shouldDirty: true });
+        }}
+        onLocate={handleLocate}
+        fallbackCenter={fallbackCenter}
+        latitudeError={errors.latitude?.message}
+        longitudeError={errors.longitude?.message}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
