@@ -22,24 +22,29 @@ export function ImageManager({
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0) return;
 
-    setUploading(true);
-    const formData = new FormData();
-    formData.set("file", file);
-    const result = await uploadPropertyImage(propertyId, formData);
-    setUploading(false);
+    let failures = 0;
+    // Uploaded one at a time (not Promise.all) so each upload's cover/order
+    // index is computed after the previous one has landed in the DB.
+    for (let i = 0; i < files.length; i++) {
+      setProgress({ done: i, total: files.length });
+      const formData = new FormData();
+      formData.set("file", files[i]);
+      const result = await uploadPropertyImage(propertyId, formData);
+      if (!result.success) {
+        failures++;
+        toast.error(`${files[i].name}: ${result.error}`);
+      }
+    }
+    setProgress(null);
     event.target.value = "";
 
-    if (!result.success) {
-      toast.error(result.error);
-      return;
-    }
-    router.refresh();
+    if (failures < files.length) router.refresh();
   }
 
   async function handleDelete(imageId: string) {
@@ -89,16 +94,23 @@ export function ImageManager({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          disabled={uploading}
+          disabled={progress !== null}
           className={cn(
             "flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-xs text-muted-foreground hover:bg-muted",
           )}
         >
           <Upload className="h-4 w-4" />
-          {uploading ? "Uploading…" : "Add photo"}
+          {progress ? `Uploading ${progress.done + 1}/${progress.total}…` : "Add photos"}
         </button>
       </div>
-      <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={handleFileChange}
+      />
     </div>
   );
 }

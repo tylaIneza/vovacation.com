@@ -47,6 +47,16 @@ async function assertImageBelongsToProperty(imageId: string, propertyId: string)
   }
 }
 
+async function assertRoomImageBelongsToProperty(imageId: string, propertyId: string) {
+  const image = await prisma.roomImage.findUnique({
+    where: { id: imageId },
+    select: { room: { select: { propertyId: true } } },
+  });
+  if (!image || image.room.propertyId !== propertyId) {
+    throw new ForbiddenError("This image doesn't belong to that property");
+  }
+}
+
 /**
  * Ownership check plus an edit lock, for every mutating partner action:
  * once a property is SUBMITTED, nothing about it may change until a
@@ -334,6 +344,50 @@ export async function setMyCoverImage(imageId: string, propertyId: string) {
     prisma.propertyImage.updateMany({ where: { propertyId }, data: { isCover: false } }),
     prisma.propertyImage.update({ where: { id: imageId }, data: { isCover: true } }),
   ]);
+  revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  return { success: true as const };
+}
+
+export async function uploadMyRoomImage(roomId: string, propertyId: string, formData: FormData) {
+  const check = await requireEditableProperty(propertyId);
+  if (!check.success) return check;
+  await assertRoomBelongsToProperty(roomId, propertyId);
+
+  if (!process.env.CLOUDINARY_CLOUD_NAME) {
+    return { success: false as const, error: "Image uploads aren't configured yet" };
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) return { success: false as const, error: "No file provided" };
+  if (!file.type.startsWith("image/")) return { success: false as const, error: "Please upload an image file" };
+  if (file.size > MAX_IMAGE_BYTES) return { success: false as const, error: "Image must be under 8MB" };
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
+
+  try {
+    const result = await cloudinary.uploader.upload(dataUri, {
+      folder: `vovacation/properties/${propertyId}/rooms/${roomId}`,
+    });
+
+    const existingCount = await prisma.roomImage.count({ where: { roomId } });
+    await prisma.roomImage.create({
+      data: { roomId, url: result.secure_url, order: existingCount },
+    });
+
+    revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+    return { success: true as const };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Upload failed";
+    return { success: false as const, error: message };
+  }
+}
+
+export async function deleteMyRoomImage(imageId: string, propertyId: string) {
+  const check = await requireEditableProperty(propertyId);
+  if (!check.success) return check;
+  await assertRoomImageBelongsToProperty(imageId, propertyId);
+  await prisma.roomImage.delete({ where: { id: imageId } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
   return { success: true as const };
 }
