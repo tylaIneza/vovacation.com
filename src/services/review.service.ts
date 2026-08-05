@@ -12,7 +12,7 @@ export async function getPropertyRatings(
 
   const rows = await prisma.review.groupBy({
     by: ["propertyId"],
-    where: { propertyId: { in: propertyIds }, approved: true },
+    where: { propertyId: { in: propertyIds }, status: "APPROVED" },
     _avg: { rating: true },
     _count: { _all: true },
   });
@@ -28,7 +28,7 @@ export async function getPropertyRatings(
 export async function getPropertyReviewDetail(propertyId: string, take = 10) {
   const [aggregate, reviews] = await Promise.all([
     prisma.review.aggregate({
-      where: { propertyId, approved: true },
+      where: { propertyId, status: "APPROVED" },
       _avg: {
         rating: true,
         cleanliness: true,
@@ -40,7 +40,7 @@ export async function getPropertyReviewDetail(propertyId: string, take = 10) {
       _count: { _all: true },
     }),
     prisma.review.findMany({
-      where: { propertyId, approved: true },
+      where: { propertyId, status: "APPROVED" },
       orderBy: { createdAt: "desc" },
       take,
       include: { user: { select: { firstName: true, lastName: true, avatar: true } } },

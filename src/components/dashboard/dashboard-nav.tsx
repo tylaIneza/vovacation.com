@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { User, CalendarCheck, Heart, Star, Bell } from "lucide-react";
+import { User, CalendarCheck, Compass, Heart, Star, Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/dashboard/profile", label: "Profile", icon: User },
   { href: "/dashboard/bookings", label: "Bookings", icon: CalendarCheck },
+  { href: "/dashboard/experiences", label: "Experiences", icon: Compass },
   { href: "/dashboard/wishlist", label: "Wishlist", icon: Heart },
   { href: "/dashboard/reviews", label: "Reviews", icon: Star },
   { href: "/dashboard/notifications", label: "Notifications", icon: Bell },

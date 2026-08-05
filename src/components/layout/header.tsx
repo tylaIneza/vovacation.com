@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Menu, User } from "lucide-react";
 import { useSession, signOut } from "next-auth/react";
 import { Logo } from "@/components/brand/logo";
@@ -16,43 +15,44 @@ import {
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { LanguageSelector } from "./language-selector";
 import { CurrencySelector } from "./currency-selector";
-import { siteConfig } from "@/config/site";
 import { useScrolled } from "@/hooks/use-scrolled";
-import { cn } from "@/lib/utils";
+import { useTranslations } from "@/hooks/use-translations";
 
 export function Header() {
   const { data: session, status } = useSession();
-  const pathname = usePathname();
   const scrolled = useScrolled();
+  const t = useTranslations();
 
-  const hasHero = pathname === "/";
-  const transparent = hasHero && !scrolled;
+  const navItems = [
+    { label: t.nav.stays, href: "/" },
+    { label: t.nav.destinations, href: "/destinations" },
+    { label: t.nav.deals, href: "/deals" },
+    { label: t.nav.experiences, href: "/experiences" },
+    { label: t.nav.about, href: "/about" },
+  ];
 
   return (
     <header
-      className={cn(
-        "sticky top-0 z-40 transition-colors duration-300",
-        transparent
-          ? "bg-transparent"
-          : "border-b border-border/70 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80",
-      )}
+      className="sticky top-0 z-40 transition-shadow duration-300"
+      style={{
+        backgroundImage:
+          "linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 55%), linear-gradient(112deg, #086a93 0%, #0091ca 30%, #00a1de 55%, #33b7ea 78%, #71ccf3 100%)",
+        boxShadow: scrolled
+          ? "0 6px 20px -4px rgba(9, 30, 24, 0.28), inset 0 -1px 0 rgba(0,0,0,0.08)"
+          : "0 1px 0 rgba(0,0,0,0.06), inset 0 -1px 0 rgba(0,0,0,0.08)",
+      }}
     >
       <div className="mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto] items-center px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr] lg:px-8">
         <Link href="/" aria-label="VOVACATION home" className="shrink-0 justify-self-start">
-          <Logo tone={transparent ? "light" : "dark"} />
+          <Logo tone="light" />
         </Link>
 
-        <nav className="hidden items-center justify-self-center gap-8 md:flex">
-          {siteConfig.primaryNav.map((item) => (
+        <nav className="hidden items-center justify-self-center gap-9 md:flex">
+          {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={cn(
-                "text-sm font-medium transition-colors",
-                transparent
-                  ? "text-white/90 hover:text-white"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
+              className="font-display text-[15px] font-bold tracking-wide text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] transition-colors hover:text-white"
             >
               {item.label}
             </Link>
@@ -61,8 +61,8 @@ export function Header() {
 
         <div className="flex items-center justify-self-end gap-1">
           <div className="hidden items-center gap-1 sm:flex">
-            <LanguageSelector transparent={transparent} />
-            <CurrencySelector transparent={transparent} />
+            <LanguageSelector transparent />
+            <CurrencySelector transparent />
           </div>
 
           {status === "authenticated" ? (
@@ -71,10 +71,8 @@ export function Header() {
                 <Button
                   variant="outline"
                   size="icon"
-                  className={cn(
-                    "ml-1 rounded-full",
-                    transparent && "border-white/40 bg-white/10 text-white hover:bg-white/20 hover:text-white",
-                  )}
+                  aria-label="Account menu"
+                  className="ml-1 rounded-full border-white/40 bg-white/10 text-white hover:bg-white/20 hover:text-white"
                 >
                   <User className="h-4 w-4" />
                 </Button>
@@ -103,7 +101,7 @@ export function Header() {
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => signOut()}>Sign out</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => signOut()}>{t.header.signOut}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
@@ -111,15 +109,12 @@ export function Header() {
               <Button
                 variant="ghost"
                 asChild
-                className={cn(transparent && "text-white hover:bg-white/10 hover:text-white")}
+                className="font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] hover:bg-white/10 hover:text-white"
               >
-                <Link href="/login">Sign in</Link>
+                <Link href="/login">{t.header.signIn}</Link>
               </Button>
-              <Button
-                asChild
-                className={cn(transparent && "bg-white text-primary-700 hover:bg-white/90")}
-              >
-                <Link href="/register">Register</Link>
+              <Button asChild className="bg-white font-bold text-primary-700 hover:bg-white/90">
+                <Link href="/register">{t.header.register}</Link>
               </Button>
             </div>
           )}
@@ -129,7 +124,8 @@ export function Header() {
               <Button
                 variant="ghost"
                 size="icon"
-                className={cn("md:hidden", transparent && "text-white hover:bg-white/10 hover:text-white")}
+                aria-label="Open menu"
+                className="text-white hover:bg-white/10 hover:text-white md:hidden"
               >
                 <Menu className="h-5 w-5" />
               </Button>
@@ -137,17 +133,17 @@ export function Header() {
             <SheetContent side="right" className="w-72">
               <SheetTitle className="sr-only">Menu</SheetTitle>
               <div className="mt-8 flex flex-col gap-1">
-                {siteConfig.primaryNav.map((item) => (
+                {navItems.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted"
+                    className="rounded-md px-3 py-3 text-sm font-semibold hover:bg-muted"
                   >
                     {item.label}
                   </Link>
                 ))}
-                <Link href="/partner" className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">
-                  List your property
+                <Link href="/partner" className="rounded-md px-3 py-3 text-sm font-semibold hover:bg-muted">
+                  {t.nav.listProperty}
                 </Link>
                 <div className="my-2 border-t border-border" />
                 <div className="flex items-center gap-1 px-1">
@@ -160,15 +156,15 @@ export function Header() {
                     onClick={() => signOut()}
                     className="rounded-md px-3 py-2 text-left text-sm font-medium hover:bg-muted"
                   >
-                    Sign out
+                    {t.header.signOut}
                   </button>
                 ) : (
                   <>
-                    <Link href="/login" className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">
-                      Sign in
+                    <Link href="/login" className="rounded-md px-3 py-3 text-sm font-semibold hover:bg-muted">
+                      {t.header.signIn}
                     </Link>
-                    <Link href="/register" className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">
-                      Register
+                    <Link href="/register" className="rounded-md px-3 py-3 text-sm font-semibold hover:bg-muted">
+                      {t.header.register}
                     </Link>
                   </>
                 )}

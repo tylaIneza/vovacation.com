@@ -5,7 +5,19 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { updateUserRole, toggleUserActive } from "@/actions/admin/user.actions";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { updateUserRole, toggleUserActive, deleteUserPermanently } from "@/actions/admin/user.actions";
 import type { UserRole } from "@prisma/client";
 
 // ADMIN/SUPER_ADMIN accounts are managed exclusively via /admin/admins —
@@ -48,6 +60,18 @@ export function UserRowActions({
     });
   }
 
+  function handleDelete() {
+    startTransition(async () => {
+      const result = await deleteUserPermanently(userId);
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("User deleted");
+      router.refresh();
+    });
+  }
+
   if (isAdminAccount) {
     return <span className="text-xs text-muted-foreground">Managed under Admins</span>;
   }
@@ -70,6 +94,27 @@ export function UserRowActions({
           ))}
         </SelectContent>
       </Select>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="outline" size="sm" disabled={isPending}>
+            Delete
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Permanently delete this user?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This can&apos;t be undone — unlike deactivating, the account is gone completely,
+              along with their wishlist, saved searches, and reviews. If they have any bookings,
+              payments, or properties, this will be blocked instead; deactivate them in that case.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Delete permanently</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

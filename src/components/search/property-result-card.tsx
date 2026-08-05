@@ -19,7 +19,8 @@ const TYPE_LABEL: Record<string, string> = {
   HOLIDAY_HOME: "Holiday home",
 };
 
-export function PropertyResultCard(property: SearchResultProperty) {
+export function PropertyResultCard(props: SearchResultProperty & { priority?: boolean }) {
+  const { priority, ...property } = props;
   const [imageIndex, setImageIndex] = useState(0);
   const images = property.images.length > 0 ? property.images : [null];
 
@@ -33,6 +34,8 @@ export function PropertyResultCard(property: SearchResultProperty) {
             fill
             sizes="256px"
             className="object-cover"
+            priority={priority}
+            loading={priority ? undefined : "lazy"}
           />
         ) : (
           <div className="h-full w-full bg-gradient-to-br from-green-200 to-gold-200" />

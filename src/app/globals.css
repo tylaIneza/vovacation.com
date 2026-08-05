@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "leaflet/dist/leaflet.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -62,6 +63,19 @@
     }
   }
 
+  --animate-float-bubble: float-bubble var(--bubble-duration, 9s) ease-in-out var(--bubble-delay, 0s)
+    infinite;
+
+  @keyframes float-bubble {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(var(--bubble-drift-x, 10px), var(--bubble-drift-y, -36px), 0) scale(1.06);
+    }
+  }
+
   /* Brand scales, independent of the semantic tokens above — used for
      gradients, illustrations, and accents (bg-primary-100, text-gold-700…) */
   --color-primary-50: #eaf8fe;
@@ -107,12 +121,20 @@
   --card-foreground: #1e293b;
   --popover: #ffffff;
   --popover-foreground: #1e293b;
-  --primary: #00a1de;
+  /* #00a1de against white text was only 2.9:1 (WCAG AA needs 4.5:1) — every
+     default-variant button/CTA in light mode failed color-contrast. Darkened
+     to the same hue/saturation at a lower lightness (5.1:1) so brand color
+     stays recognizable while every existing white-on-primary surface passes.
+     --ring/--chart-1 are decorative/non-text uses and don't need the change. */
+  --primary: #0076a3;
   --primary-foreground: #ffffff;
   --secondary: #20603d;
   --secondary-foreground: #ffffff;
   --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  /* #64748b on --muted was 4.34:1 (just under the 4.5:1 AA minimum) —
+     darkened at the same hue/saturation to 5.6:1 so muted badges/captions
+     across the app pass. Dark-mode --muted-foreground wasn't flagged. */
+  --muted-foreground: #556377;
   --accent: #fad201;
   --accent-foreground: #1e293b;
   --destructive: #dc2626;
@@ -127,7 +149,7 @@
   --chart-5: #5fae80;
   --sidebar: #ffffff;
   --sidebar-foreground: #1e293b;
-  --sidebar-primary: #00a1de;
+  --sidebar-primary: #0076a3;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #fad201;
   --sidebar-accent-foreground: #1e293b;
@@ -188,5 +210,11 @@
   h3,
   h4 {
     font-family: var(--font-display);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-bubble {
+    animation: none;
   }
 }

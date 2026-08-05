@@ -1,9 +1,21 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/authorization";
 import { destinationSchema, type DestinationInput } from "@/features/admin/schemas-content";
+
+/**
+ * getPopularDestinations (destination.service.ts) is cached and tagged
+ * "destinations" — this invalidates it for every page that reads it
+ * (homepage, /destinations) without needing to enumerate them.
+ * /destinations/[slug] itself isn't tag-cached (time-based ISR only), so it
+ * still needs its own revalidatePath.
+ */
+function revalidatePublicDestinationPages() {
+  revalidateTag("destinations", "max");
+  revalidatePath("/destinations/[slug]", "page");
+}
 
 function firstError(error: unknown, fallback: string) {
   if (error && typeof error === "object" && "issues" in error) {
@@ -33,6 +45,7 @@ export async function createDestination(input: DestinationInput) {
   });
 
   revalidatePath("/admin/destinations");
+  revalidatePublicDestinationPages();
   return { success: true as const };
 }
 
@@ -57,6 +70,7 @@ export async function updateDestination(id: string, input: DestinationInput) {
   });
 
   revalidatePath("/admin/destinations");
+  revalidatePublicDestinationPages();
   return { success: true as const };
 }
 
@@ -64,5 +78,6 @@ export async function deleteDestination(id: string) {
   await requirePermission("MANAGE_DESTINATIONS");
   await prisma.destination.delete({ where: { id } });
   revalidatePath("/admin/destinations");
+  revalidatePublicDestinationPages();
   return { success: true as const };
 }

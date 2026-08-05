@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { format } from "date-fns";
 
 export async function getMyProperties(ownerId: string) {
   return prisma.property.findMany({
@@ -51,4 +52,62 @@ export async function getMyPropertyStats(ownerId: string) {
     totalBookings: bookings,
     recentBookings,
   };
+}
+
+/** Cheap counts for the sidebar "My Properties" badge — things the owner needs to act on, not just review status. */
+export async function getMyNavCounts(ownerId: string) {
+  try {
+    const needsAttention = await prisma.property.count({
+      where: { ownerId, deletedAt: null, status: { in: ["CHANGES_REQUESTED", "REJECTED"] } },
+    });
+    return { needsAttention };
+  } catch {
+    return { needsAttention: 0 };
+  }
+}
+
+/** Properties the owner should look at — awaiting review, or blocked on their own changes. */
+export async function getPropertiesNeedingAttention(ownerId: string) {
+  try {
+    return await prisma.property.findMany({
+      where: { ownerId, deletedAt: null, status: { in: ["SUBMITTED", "PENDING", "CHANGES_REQUESTED", "REJECTED"] } },
+      select: { id: true, name: true, status: true, rejectionReason: true, updatedAt: true },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Daily booking counts for the overview trend chart, scoped to this owner's properties. */
+export async function getMyBookingsTrend(ownerId: string, days = 14) {
+  try {
+    const start = new Date();
+    start.setDate(start.getDate() - (days - 1));
+    start.setHours(0, 0, 0, 0);
+
+    const bookings = await prisma.booking.findMany({
+      where: { property: { ownerId }, createdAt: { gte: start } },
+      select: { createdAt: true },
+    });
+
+    const buckets = new Map<string, number>();
+    for (let i = 0; i < days; i++) {
+      const d = new Date(start);
+      d.setDate(d.getDate() + i);
+      buckets.set(d.toISOString().slice(0, 10), 0);
+    }
+    for (const booking of bookings) {
+      const key = booking.createdAt.toISOString().slice(0, 10);
+      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+    }
+
+    return Array.from(buckets.entries()).map(([date, count]) => ({
+      day: format(new Date(date), "MMM d"),
+      bookings: count,
+    }));
+  } catch {
+    return [];
+  }
 }

@@ -4,6 +4,9 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { createAndSendVerificationEmail, consumeVerificationToken } from "@/lib/email-verification";
+import { EmailService } from "@/lib/email/email-service";
+import { isRateLimited, recordAttempt } from "@/lib/rate-limit";
+import { logger } from "@/lib/logger";
 import {
   registerSchema,
   partnerRegisterSchema,
@@ -17,6 +20,22 @@ import {
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
+// Same fixed-window shape as login-rate-limit.ts (5 attempts / 15 minutes),
+// keyed per-email rather than per-IP — consistent with how login lockout
+// already works here, and enough to stop a single target address from being
+// spammed with registration/reset/verification emails.
+const AUTH_ACTION_MAX_ATTEMPTS = 5;
+const AUTH_ACTION_WINDOW_SECONDS = 15 * 60;
+
+async function assertNotRateLimited(scope: string, email: string): Promise<{ limited: true; error: string } | { limited: false }> {
+  const key = `auth-action:${scope}:${email.toLowerCase()}`;
+  if (await isRateLimited(key, AUTH_ACTION_MAX_ATTEMPTS)) {
+    return { limited: true, error: "Too many requests. Please try again in a few minutes." };
+  }
+  await recordAttempt(key, AUTH_ACTION_WINDOW_SECONDS);
+  return { limited: false };
+}
+
 // Public registration must never let the client choose a role. Both actions
 // below ignore any "role" field the client might send and hardcode the one
 // role each public flow is allowed to create — ADMIN/SUPER_ADMIN can only be
@@ -27,13 +46,16 @@ export async function registerUser(input: RegisterInput) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
+  const limit = await assertNotRateLimited("register", parsed.data.email);
+  if (limit.limited) return { success: false as const, error: limit.error };
+
   const existing = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   if (existing) {
     return { success: false as const, error: "An account with this email already exists" };
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
-  await prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       firstName: parsed.data.firstName,
       lastName: parsed.data.lastName,
@@ -46,6 +68,7 @@ export async function registerUser(input: RegisterInput) {
     },
   });
 
+  logger.info("auth.registered", { userId: user.id, role: "CUSTOMER" });
   await createAndSendVerificationEmail(parsed.data.email);
 
   return { success: true as const };
@@ -57,13 +80,16 @@ export async function registerPartner(input: PartnerRegisterInput) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
+  const limit = await assertNotRateLimited("register", parsed.data.email);
+  if (limit.limited) return { success: false as const, error: limit.error };
+
   const existing = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   if (existing) {
     return { success: false as const, error: "An account with this email already exists" };
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
-  await prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       firstName: parsed.data.firstName,
       lastName: parsed.data.lastName,
@@ -77,6 +103,7 @@ export async function registerPartner(input: PartnerRegisterInput) {
     },
   });
 
+  logger.info("auth.registered", { userId: user.id, role: "HOTEL_OWNER" });
   await createAndSendVerificationEmail(parsed.data.email);
 
   return { success: true as const };
@@ -87,8 +114,13 @@ export async function verifyEmailToken(token: string) {
 }
 
 export async function resendVerificationEmail(email: string) {
+  // Rate-limit before the lookup, and always report success either way, so
+  // this action can't be used to either spam an inbox or leak which emails
+  // are registered.
+  const limit = await assertNotRateLimited("resend-verification", email);
+  if (limit.limited) return { success: true as const };
+
   const user = await prisma.user.findUnique({ where: { email } });
-  // Always report success so we don't leak which emails are registered.
   if (!user || user.emailVerified) return { success: true as const };
   await createAndSendVerificationEmail(email);
   return { success: true as const };
@@ -100,9 +132,12 @@ export async function requestPasswordReset(input: ForgotPasswordInput) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  // Always report success so we don't leak which emails are registered —
+  // rate-limit silently too, for the same reason.
+  const limit = await assertNotRateLimited("password-reset", parsed.data.email);
+  if (limit.limited) return { success: true as const };
 
-  // Always report success so we don't leak which emails are registered.
+  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   if (!user) return { success: true as const };
 
   const token = randomUUID();
@@ -114,8 +149,10 @@ export async function requestPasswordReset(input: ForgotPasswordInput) {
     },
   });
 
-  // TODO: wire a transactional email provider; logged for local development.
-  console.info(`[password-reset] ${user.email}: /reset-password?token=${token}`);
+  logger.info("auth.password_reset_requested", { userId: user.id });
+
+  const origin = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  await EmailService.sendPasswordReset(user.email, `${origin}/reset-password?token=${token}`);
 
   return { success: true as const };
 }

@@ -162,7 +162,7 @@ export function PropertyRowActions({
               {reasonDialogDecision ? DECISION_LABELS[reasonDialogDecision] : ""} this property?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Tell the owner what needs to change — they'll see this reason and can resubmit.
+              Tell the owner what needs to change — they&apos;ll see this reason and can resubmit.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Textarea

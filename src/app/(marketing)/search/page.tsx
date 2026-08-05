@@ -7,14 +7,43 @@ import { SearchFilters } from "@/components/search/search-filters";
 import { SearchSort } from "@/components/search/search-sort";
 import { PropertyResultCard } from "@/components/search/property-result-card";
 import { SearchMapPlaceholder } from "@/components/search/search-map-placeholder";
+import { SearchPagination } from "@/components/search/search-pagination";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { Breadcrumbs } from "@/components/seo/breadcrumbs";
+import { canonicalAlternates } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = { title: "Search stays" };
 export const dynamic = "force-dynamic";
 
 interface SearchPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+// Search accepts many combinable filter/sort/page params, which would each
+// mint their own indexable URL with no canonical signal — self-canonicalize
+// to just the destination (the one dimension worth a distinct URL) so
+// crawlers don't treat every filter/sort/page combination as separate,
+// duplicate content.
+export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
+  const rawParams = await searchParams;
+  const filters = parseSearchFilters(rawParams);
+  // Self-canonicalize each page of results to itself (including `page`,
+  // not stripped to page 1) — current guidance treats each paginated page
+  // as its own indexable, non-duplicate document rather than funnelling
+  // signal to page 1 via rel=prev/next, which Google stopped using in 2019.
+  const params = new URLSearchParams();
+  if (filters.destination) params.set("destination", filters.destination);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  const canonical = params.size > 0 ? `/search?${params.toString()}` : "/search";
+  const pageSuffix = filters.page > 1 ? ` — Page ${filters.page}` : "";
+
+  return filters.destination
+    ? {
+        title: `Stays in ${filters.destination}${pageSuffix}`,
+        description: `Compare and book hotels, resorts, and stays in ${filters.destination}.`,
+        alternates: canonicalAlternates(canonical),
+      }
+    : { title: `Search stays${pageSuffix}`, alternates: canonicalAlternates(canonical) };
 }
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
@@ -30,7 +59,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <Breadcrumbs
+        items={filters.destination ? [{ name: `Stays in ${filters.destination}`, path: "/search" }] : [{ name: "Search", path: "/search" }]}
+      />
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold">
             {filters.destination ? `Stays in ${filters.destination}` : "Search results"}
@@ -69,14 +101,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
               No stays match your filters yet. Try widening your search.
             </div>
           ) : (
-            results.map((property) => <PropertyResultCard key={property.id} {...property} />)
+            results.map((property, index) => (
+              <PropertyResultCard key={property.id} {...property} priority={index === 0} />
+            ))
           )}
 
-          {totalPages > 1 ? (
-            <p className="pt-4 text-center text-sm text-muted-foreground">
-              Page {filters.page} of {totalPages}
-            </p>
-          ) : null}
+          <SearchPagination currentPage={filters.page} totalPages={totalPages} searchParams={rawParams} />
         </div>
 
         <div className="hidden lg:block">

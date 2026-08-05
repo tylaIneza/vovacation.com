@@ -5,7 +5,7 @@ import { getRoomForCheckout } from "@/services/booking.service";
 import { nightsBetween } from "@/utils/date";
 import { CheckoutForm } from "@/features/booking/components/checkout-form";
 
-export const metadata: Metadata = { title: "Checkout" };
+export const metadata: Metadata = { title: "Checkout", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 interface CheckoutPageProps {

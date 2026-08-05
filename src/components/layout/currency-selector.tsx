@@ -1,38 +1,91 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { siteConfig } from "@/config/site";
+import { usePreferences } from "@/components/providers/preferences-provider";
+import {
+  POPULAR_CURRENCY_CODES,
+  getAllCurrencyCodes,
+  getCurrencyName,
+  getCurrencySymbol,
+} from "@/config/currencies";
 import { cn } from "@/lib/utils";
 
-// Visual currency switcher — live FX conversion is a later phase.
 export function CurrencySelector({ transparent = false }: { transparent?: boolean }) {
-  const [currency, setCurrency] = useState<string>(siteConfig.currencies[0]);
+  const { currency, setCurrency } = usePreferences();
+  const [open, setOpen] = useState(false);
+
+  const otherCurrencyCodes = useMemo(() => {
+    const all = getAllCurrencyCodes();
+    return all.filter((code) => !POPULAR_CURRENCY_CODES.includes(code)).sort();
+  }, []);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="sm"
-          className={cn("px-2", transparent && "text-white hover:bg-white/10 hover:text-white")}
+          className={cn(
+            "px-2 font-bold",
+            transparent &&
+              "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] hover:bg-white/10 hover:text-white",
+          )}
         >
           {currency}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {siteConfig.currencies.map((option) => (
-          <DropdownMenuItem key={option} onSelect={() => setCurrency(option)}>
-            {option}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-0">
+        <Command>
+          <CommandInput placeholder="Search currencies..." />
+          <CommandList>
+            <CommandEmpty>No currencies found.</CommandEmpty>
+            <CommandGroup heading="Popular">
+              {POPULAR_CURRENCY_CODES.map((code) => (
+                <CommandItem
+                  key={code}
+                  value={`${code} ${getCurrencyName(code)}`}
+                  data-checked={code === currency}
+                  onSelect={() => {
+                    setCurrency(code);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="w-8 shrink-0 text-muted-foreground">{getCurrencySymbol(code)}</span>
+                  <span>{getCurrencyName(code)}</span>
+                  <span className="ml-auto text-xs uppercase text-muted-foreground">{code}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandGroup heading="All currencies">
+              {otherCurrencyCodes.map((code) => (
+                <CommandItem
+                  key={code}
+                  value={`${code} ${getCurrencyName(code)}`}
+                  data-checked={code === currency}
+                  onSelect={() => {
+                    setCurrency(code);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="w-8 shrink-0 text-muted-foreground">{getCurrencySymbol(code)}</span>
+                  <span>{getCurrencyName(code)}</span>
+                  <span className="ml-auto text-xs uppercase text-muted-foreground">{code}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { validateImageBuffer } from "@/lib/image-validation";
 import {
   updateProfileSchema,
   changePasswordSchema,
@@ -82,6 +83,10 @@ export async function uploadAvatar(formData: FormData) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  const validation = await validateImageBuffer(buffer);
+  if (!validation.valid) return { success: false as const, error: validation.error };
+
   const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
 
   try {

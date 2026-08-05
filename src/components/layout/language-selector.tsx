@@ -2,41 +2,91 @@
 
 import { useState } from "react";
 import { Globe } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { siteConfig } from "@/config/site";
+import { usePreferences } from "@/components/providers/preferences-provider";
+import {
+  LANGUAGE_CODES,
+  POPULAR_LANGUAGE_CODES,
+  getLanguageName,
+  getLanguageNativeName,
+} from "@/config/languages";
 import { cn } from "@/lib/utils";
 
-// Visual language switcher — full i18n routing is a later phase.
-type Language = (typeof siteConfig.languages)[number];
+const OTHER_LANGUAGE_CODES = LANGUAGE_CODES.filter(
+  (code) => !POPULAR_LANGUAGE_CODES.includes(code),
+);
 
 export function LanguageSelector({ transparent = false }: { transparent?: boolean }) {
-  const [language, setLanguage] = useState<Language>(siteConfig.languages[0]);
+  const { language, setLanguage } = usePreferences();
+  const [open, setOpen] = useState(false);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="sm"
-          className={cn("gap-1.5 px-2", transparent && "text-white hover:bg-white/10 hover:text-white")}
+          className={cn(
+            "gap-1.5 px-2 font-bold",
+            transparent &&
+              "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] hover:bg-white/10 hover:text-white",
+          )}
         >
           <Globe className="h-4 w-4" />
-          {language.code.toUpperCase()}
+          {language.toUpperCase()}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {siteConfig.languages.map((option) => (
-          <DropdownMenuItem key={option.code} onSelect={() => setLanguage(option)}>
-            {option.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-0">
+        <Command>
+          <CommandInput placeholder="Search languages..." />
+          <CommandList>
+            <CommandEmpty>No languages found.</CommandEmpty>
+            <CommandGroup heading="Popular">
+              {POPULAR_LANGUAGE_CODES.map((code) => (
+                <CommandItem
+                  key={code}
+                  value={`${code} ${getLanguageName(code)} ${getLanguageNativeName(code)}`}
+                  data-checked={code === language}
+                  onSelect={() => {
+                    setLanguage(code);
+                    setOpen(false);
+                  }}
+                >
+                  <span>{getLanguageNativeName(code)}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{getLanguageName(code)}</span>
+                  <span className="ml-auto text-xs uppercase text-muted-foreground">{code}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandGroup heading="All languages">
+              {OTHER_LANGUAGE_CODES.map((code) => (
+                <CommandItem
+                  key={code}
+                  value={`${code} ${getLanguageName(code)} ${getLanguageNativeName(code)}`}
+                  data-checked={code === language}
+                  onSelect={() => {
+                    setLanguage(code);
+                    setOpen(false);
+                  }}
+                >
+                  <span>{getLanguageNativeName(code)}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{getLanguageName(code)}</span>
+                  <span className="ml-auto text-xs uppercase text-muted-foreground">{code}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

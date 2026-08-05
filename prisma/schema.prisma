@@ -55,17 +55,19 @@ model User {
   sessions Session[]
   profile  UserProfile?
 
-  propertiesOwned    Property[]        @relation("PropertyOwner")
-  propertiesReviewed Property[]        @relation("PropertyReviewer")
+  propertiesOwned    Property[]          @relation("PropertyOwner")
+  propertiesReviewed Property[]          @relation("PropertyReviewer")
   bookings           Booking[]
   payments           Payment[]
   reviews            Review[]
   wishlist           Wishlist[]
   savedSearches      SavedSearch[]
   notifications      Notification[]
-  adminLogs          AdminLog[]        @relation("AdminLogActor")
-  permissions        AdminPermission[] @relation("AdminPermissionUser")
-  permissionsGranted AdminPermission[] @relation("AdminPermissionGrantedBy")
+  adminLogs          AdminLog[]          @relation("AdminLogActor")
+  permissions        AdminPermission[]   @relation("AdminPermissionUser")
+  permissionsGranted AdminPermission[]   @relation("AdminPermissionGrantedBy")
+  experienceBookings ExperienceBooking[]
+  experiencePayments ExperiencePayment[]
 
   @@index([role])
   @@index([deletedAt])
@@ -152,6 +154,7 @@ model City {
   country      Country       @relation(fields: [countryId], references: [id], onDelete: Cascade)
   destinations Destination[]
   properties   Property[]
+  experiences  Experience[]
 
   @@unique([countryId, name])
   @@index([countryId])
@@ -238,6 +241,7 @@ model Property {
   bookings     Booking[]
   reviews      Review[]
   wishlistedBy Wishlist[]
+  deals        Deal[]
 
   @@index([ownerId])
   @@index([countryId])
@@ -517,11 +521,169 @@ model Coupon {
   code         String             @unique
   discountType CouponDiscountType
   value        Decimal            @db.Decimal(10, 2)
+  minSpend     Decimal?           @db.Decimal(10, 2) // booking subtotal must be at least this before the coupon applies; null = no minimum
+  maxDiscount  Decimal?           @db.Decimal(10, 2) // caps the discount amount for PERCENTAGE coupons; null = uncapped
   expiryDate   DateTime?
   active       Boolean            @default(true)
   createdAt    DateTime           @default(now())
 
   @@index([active])
+}
+
+// ---------------------------------------------------------------------------
+// Deals — merchandised, time-boxed promotions tied to a specific property.
+// Distinct from Coupon (a generic checkout discount code with no property tie).
+// ---------------------------------------------------------------------------
+
+enum DealCategory {
+  WEEKEND
+  LUXURY
+  LAST_MINUTE
+  SEASONAL
+}
+
+model Deal {
+  id          String       @id @default(cuid())
+  propertyId  String
+  title       String
+  slug        String       @unique
+  description String?      @db.Text
+  image       String?
+  category    DealCategory
+  discountPct Int? // display-only headline badge, e.g. 20 -> "20% off"
+  startDate   DateTime?    @db.Date
+  endDate     DateTime?    @db.Date
+  featured    Boolean      @default(false)
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@index([category])
+  @@index([featured])
+  @@index([active])
+}
+
+// ---------------------------------------------------------------------------
+// Experiences — bookable activities (tours, classes) anchored to a City.
+// Mirrors the Property/Room/Booking/Payment shape with its own models so the
+// existing stay-booking flow (Booking/Payment) stays completely untouched.
+// ---------------------------------------------------------------------------
+
+enum ExperienceCategory {
+  CITY_TOUR
+  COOKING_CLASS
+  ADVENTURE
+  CULTURAL
+  WILDLIFE
+  WELLNESS
+}
+
+model Experience {
+  id              String             @id @default(cuid())
+  cityId          String
+  title           String
+  slug            String             @unique
+  description     String?            @db.Text
+  category        ExperienceCategory
+  pricePerPerson  Decimal            @db.Decimal(10, 2)
+  currency        String             @default("USD")
+  durationMinutes Int?
+  maxParticipants Int                @default(10)
+  image           String?
+  featured        Boolean            @default(false)
+  active          Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  deletedAt       DateTime? // soft delete — has real bookings/history to preserve
+
+  city         City                     @relation(fields: [cityId], references: [id])
+  images       ExperienceImage[]
+  availability ExperienceAvailability[]
+  bookings     ExperienceBooking[]
+
+  @@index([cityId])
+  @@index([category])
+  @@index([featured])
+  @@index([active])
+  @@index([deletedAt])
+}
+
+model ExperienceImage {
+  id           String  @id @default(cuid())
+  experienceId String
+  url          String
+  altText      String?
+  order        Int     @default(0)
+  isCover      Boolean @default(false)
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+
+  @@index([experienceId])
+}
+
+// Bookable slots — one row per (date, timeSlot), each with its own capacity.
+model ExperienceAvailability {
+  id              String   @id @default(cuid())
+  experienceId    String
+  date            DateTime @db.Date
+  timeSlot        String // e.g. "09:00"
+  maxParticipants Int
+  isBlocked       Boolean  @default(false)
+
+  experience Experience          @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  bookings   ExperienceBooking[]
+
+  @@unique([experienceId, date, timeSlot])
+  @@index([experienceId])
+  @@index([date])
+}
+
+model ExperienceBooking {
+  id             String        @id @default(cuid())
+  bookingNumber  String        @unique
+  userId         String
+  experienceId   String
+  availabilityId String
+  date           DateTime      @db.Date
+  timeSlot       String
+  participants   Int           @default(1)
+  totalAmount    Decimal       @db.Decimal(10, 2)
+  currency       String        @default("USD")
+  status         BookingStatus @default(PENDING) // reuse existing enum
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  user         User                   @relation(fields: [userId], references: [id])
+  experience   Experience             @relation(fields: [experienceId], references: [id])
+  availability ExperienceAvailability @relation(fields: [availabilityId], references: [id])
+  payment      ExperiencePayment?
+
+  @@index([userId])
+  @@index([experienceId])
+  @@index([availabilityId])
+  @@index([status])
+}
+
+model ExperiencePayment {
+  id                  String        @id @default(cuid())
+  experienceBookingId String        @unique
+  userId              String
+  amount              Decimal       @db.Decimal(10, 2)
+  currency            String        @default("USD")
+  provider            String? // e.g. "stripe"
+  transactionId       String?       @unique
+  status              PaymentStatus @default(PENDING) // reuse existing enum
+  paidAt              DateTime?
+  createdAt           DateTime      @default(now())
+
+  experienceBooking ExperienceBooking @relation(fields: [experienceBookingId], references: [id], onDelete: Cascade)
+  user              User              @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
 }
 
 // ---------------------------------------------------------------------------
@@ -559,6 +721,8 @@ enum Permission {
   MANAGE_DESTINATIONS
   MANAGE_CONTENT
   MANAGE_PROMOTIONS
+  MANAGE_DEALS
+  MANAGE_EXPERIENCES
   MANAGE_SEO
   MANAGE_SUPPORT
   VIEW_ANALYTICS

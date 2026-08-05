@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DestinationCombobox } from "./destination-combobox";
 import { DateRangeField } from "./date-range-field";
 import { GuestsPicker, type GuestCounts } from "./guests-picker";
+import { useTranslations } from "@/hooks/use-translations";
 
 interface HeroSearchBarProps {
   destinations?: string[];
@@ -17,13 +18,14 @@ interface HeroSearchBarProps {
 
 export function HeroSearchBar({ destinations }: HeroSearchBarProps) {
   const router = useRouter();
+  const t = useTranslations();
   const [destination, setDestination] = useState("");
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [guests, setGuests] = useState<GuestCounts>({ adults: 2, children: 0, rooms: 1 });
 
   function handleSearch() {
     if (!destination) {
-      toast.error("Tell us where you're headed first");
+      toast.error(t.hero.destinationRequiredToast);
       return;
     }
 
@@ -52,7 +54,7 @@ export function HeroSearchBar({ destinations }: HeroSearchBarProps) {
         <div className="p-1 sm:pl-2">
           <Button onClick={handleSearch} size="lg" className="w-full gap-2 sm:w-auto">
             <Search className="h-4 w-4" />
-            Search
+            {t.hero.searchButton}
           </Button>
         </div>
       </div>

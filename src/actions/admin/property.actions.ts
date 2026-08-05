@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
 import { requirePermission } from "@/lib/authorization";
 import { recordAuditLog } from "@/lib/audit-log";
+import { EmailService } from "@/lib/email/email-service";
+import { logger } from "@/lib/logger";
+import { validateImageBuffer } from "@/lib/image-validation";
 import {
   propertySchema,
   roomSchema,
@@ -20,6 +23,19 @@ function firstError(error: unknown, fallback: string) {
     return issues[0]?.message ?? fallback;
   }
   return fallback;
+}
+
+/**
+ * The public /hotel/[slug] page is ISR'd (revalidate: 300) — every action
+ * here that changes what it displays (rooms, images, amenities, approval
+ * status, name/description) needs to invalidate it on demand too, not just
+ * wait out the revalidate window. Looked up by id since most callers only
+ * have that in scope, not the slug; a no-op if the property isn't public
+ * yet (draft/rejected), which is fine — nothing is cached for it.
+ */
+async function revalidatePropertyPublicPage(propertyId: string) {
+  const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { slug: true } });
+  if (property) revalidatePath(`/hotel/${property.slug}`);
 }
 
 export async function createProperty(input: PropertyInput) {
@@ -91,6 +107,7 @@ export async function updateProperty(propertyId: string, input: PropertyInput) {
 
   revalidatePath("/admin/properties");
   revalidatePath(`/admin/properties/${propertyId}`);
+  revalidatePath(`/hotel/${parsed.data.slug}`);
   return { success: true as const };
 }
 
@@ -136,6 +153,7 @@ export async function reviewProperty(propertyId: string, decision: ReviewDecisio
       reviewedById: session.user.id,
       rejectionReason: decision === "REJECTED" || decision === "CHANGES_REQUESTED" ? reason!.trim() : null,
     },
+    include: { owner: { select: { firstName: true, email: true } } },
   });
 
   await recordAuditLog({
@@ -157,8 +175,20 @@ export async function reviewProperty(propertyId: string, decision: ReviewDecisio
     data: { userId: property.ownerId, title: "Property review update", message: messages[decision] },
   });
 
+  logger.info("admin.property_review_decision", { propertyId, decision, adminId: session.user.id });
+
+  if (decision === "APPROVED") {
+    const origin = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+    await EmailService.sendPartnerApproval(property.owner.email, {
+      ownerName: property.owner.firstName,
+      propertyName: property.name,
+      propertyUrl: `${origin}/hotel/${property.slug}`,
+    });
+  }
+
   revalidatePath("/admin/properties");
   revalidatePath(`/admin/properties/${propertyId}`);
+  revalidatePath(`/hotel/${property.slug}`);
   return { success: true as const };
 }
 
@@ -175,6 +205,7 @@ export async function toggleFeatured(propertyId: string, featured: boolean) {
   });
 
   revalidatePath("/admin/properties");
+  revalidatePath("/"); // featured properties drive the homepage's FeaturedStays section
   return { success: true as const };
 }
 
@@ -194,6 +225,7 @@ export async function deleteProperty(propertyId: string) {
   });
 
   revalidatePath("/admin/properties");
+  revalidatePath(`/hotel/${property.slug}`);
   return { success: true as const };
 }
 
@@ -204,6 +236,7 @@ export async function createRoom(propertyId: string, input: RoomInput) {
 
   await prisma.room.create({ data: { propertyId, ...parsed.data } });
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -214,6 +247,7 @@ export async function updateRoom(roomId: string, propertyId: string, input: Room
 
   await prisma.room.update({ where: { id: roomId }, data: parsed.data });
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -221,6 +255,7 @@ export async function deleteRoom(roomId: string, propertyId: string) {
   await requirePermission("MANAGE_PROPERTIES");
   await prisma.room.update({ where: { id: roomId }, data: { deletedAt: new Date() } });
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -237,6 +272,10 @@ export async function uploadPropertyImage(propertyId: string, formData: FormData
   if (file.size > MAX_IMAGE_BYTES) return { success: false as const, error: "Image must be under 8MB" };
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  const validation = await validateImageBuffer(buffer);
+  if (!validation.valid) return { success: false as const, error: validation.error };
+
   const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
 
   try {
@@ -255,6 +294,7 @@ export async function uploadPropertyImage(propertyId: string, formData: FormData
     });
 
     revalidatePath(`/admin/properties/${propertyId}`);
+    await revalidatePropertyPublicPage(propertyId);
     return { success: true as const };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed";
@@ -266,6 +306,7 @@ export async function deletePropertyImage(imageId: string, propertyId: string) {
   await requirePermission("MANAGE_PROPERTIES");
   await prisma.propertyImage.delete({ where: { id: imageId } });
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -276,6 +317,7 @@ export async function setCoverImage(imageId: string, propertyId: string) {
     prisma.propertyImage.update({ where: { id: imageId }, data: { isCover: true } }),
   ]);
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -292,6 +334,10 @@ export async function uploadRoomImage(roomId: string, propertyId: string, formDa
   if (file.size > MAX_IMAGE_BYTES) return { success: false as const, error: "Image must be under 8MB" };
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  const validation = await validateImageBuffer(buffer);
+  if (!validation.valid) return { success: false as const, error: validation.error };
+
   const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
 
   try {
@@ -305,6 +351,7 @@ export async function uploadRoomImage(roomId: string, propertyId: string, formDa
     });
 
     revalidatePath(`/admin/properties/${propertyId}`);
+    await revalidatePropertyPublicPage(propertyId);
     return { success: true as const };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed";
@@ -316,6 +363,7 @@ export async function deleteRoomImage(imageId: string, propertyId: string) {
   await requirePermission("MANAGE_PROPERTIES");
   await prisma.roomImage.delete({ where: { id: imageId } });
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -333,5 +381,6 @@ export async function toggleAmenity(propertyId: string, amenityId: string, enabl
     });
   }
   revalidatePath(`/admin/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }

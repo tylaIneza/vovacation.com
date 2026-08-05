@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 export async function getPendingReviews() {
   try {
     return await prisma.review.findMany({
-      where: { approved: false },
+      where: { status: "PENDING" },
       orderBy: { createdAt: "asc" },
       include: {
         user: { select: { firstName: true, lastName: true, email: true } },

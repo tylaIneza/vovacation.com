@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getUserWishlist } from "@/services/wishlist.service";
 import { WishlistCard } from "@/components/dashboard/wishlist-card";
 
-export const metadata: Metadata = { title: "Wishlist" };
+export const metadata: Metadata = { title: "Wishlist", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function WishlistPage() {

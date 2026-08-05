@@ -61,7 +61,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="font-medium">Price per night</h3>
+        <h2 className="font-medium">Price per night</h2>
         <Slider
           className="mt-4"
           min={0}
@@ -82,7 +82,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
       <Separator />
 
       <div>
-        <h3 className="font-medium">Star rating</h3>
+        <h2 className="font-medium">Star rating</h2>
         <div className="mt-3 space-y-2">
           {STAR_OPTIONS.map((stars) => (
             <label key={stars} className="flex items-center gap-2 text-sm">
@@ -101,7 +101,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
       <Separator />
 
       <div>
-        <h3 className="font-medium">Property type</h3>
+        <h2 className="font-medium">Property type</h2>
         <div className="mt-3 space-y-2">
           {PROPERTY_TYPES.map((type) => (
             <label key={type.value} className="flex items-center gap-2 text-sm">
@@ -118,7 +118,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
       <Separator />
 
       <div>
-        <h3 className="font-medium">Amenities</h3>
+        <h2 className="font-medium">Amenities</h2>
         <div className="mt-3 space-y-2">
           {amenities.map((amenity) => (
             <label key={amenity.id} className="flex items-center gap-2 text-sm">
@@ -135,7 +135,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
       <Separator />
 
       <div>
-        <h3 className="font-medium">Booking options</h3>
+        <h2 className="font-medium">Booking options</h2>
         <div className="mt-3 space-y-2">
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -159,7 +159,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
       <Separator />
 
       <div>
-        <h3 className="font-medium">Room features</h3>
+        <h2 className="font-medium">Room features</h2>
         <div className="mt-3 space-y-2">
           {ROOM_FEATURES.map((feature) => (
             <label key={feature.value} className="flex items-center gap-2 text-sm">

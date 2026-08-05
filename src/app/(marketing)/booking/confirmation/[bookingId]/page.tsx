@@ -9,7 +9,7 @@ import { formatCurrency } from "@/utils/currency";
 import { formatDateRange, nightsBetween } from "@/utils/date";
 import { PrintButton } from "@/components/booking/print-button";
 
-export const metadata: Metadata = { title: "Booking confirmation" };
+export const metadata: Metadata = { title: "Booking confirmation", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 interface ConfirmationPageProps {

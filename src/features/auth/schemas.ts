@@ -5,12 +5,22 @@ export const loginSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
+// Shared by every "create a new password" flow so the live requirements
+// checklist shown in the UI always matches what the schema will accept.
+const strongPasswordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .regex(/[A-Z]/, "Include at least one uppercase letter")
+  .regex(/[a-z]/, "Include at least one lowercase letter")
+  .regex(/[0-9]/, "Include at least one number")
+  .regex(/[^A-Za-z0-9]/, "Include at least one special character");
+
 export const registerSchema = z
   .object({
     firstName: z.string().min(1, "Enter your first name"),
     lastName: z.string().min(1, "Enter your last name"),
     email: z.string().email("Enter a valid email address"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
+    password: strongPasswordSchema,
     confirmPassword: z.string(),
     countryId: z.string().min(1, "Select your country"),
     phone: z.string().optional(),
@@ -27,7 +37,7 @@ export const partnerRegisterSchema = z
     firstName: z.string().min(1, "Enter your first name"),
     lastName: z.string().min(1, "Enter your last name"),
     email: z.string().email("Enter a valid business email address"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
+    password: strongPasswordSchema,
     confirmPassword: z.string(),
     countryId: z.string().min(1, "Select your country"),
     phone: z.string().min(1, "Enter a phone number"),

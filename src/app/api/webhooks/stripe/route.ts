@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
 import { confirmBookingPayment } from "@/services/booking.service";
+import { confirmExperienceBookingPayment } from "@/services/experience.service";
+import { logger } from "@/lib/logger";
 
 export async function POST(request: Request) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -21,20 +23,30 @@ export async function POST(request: Request) {
     event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid signature";
+    logger.warn("webhook.stripe.invalid_signature", { error: message });
     return NextResponse.json({ error: message }, { status: 400 });
   }
+
+  logger.info("webhook.stripe.received", { eventType: event.type, eventId: event.id });
 
   switch (event.type) {
     case "checkout.session.completed": {
       const checkoutSession = event.data.object as Stripe.Checkout.Session;
-      const bookingId = checkoutSession.metadata?.bookingId;
-      if (bookingId && checkoutSession.payment_status === "paid") {
-        const paymentIntentId =
-          typeof checkoutSession.payment_intent === "string"
-            ? checkoutSession.payment_intent
-            : (checkoutSession.payment_intent?.id ?? checkoutSession.id);
-        await confirmBookingPayment(bookingId, paymentIntentId);
+      if (checkoutSession.payment_status !== "paid") break;
+
+      const paymentIntentId =
+        typeof checkoutSession.payment_intent === "string"
+          ? checkoutSession.payment_intent
+          : (checkoutSession.payment_intent?.id ?? checkoutSession.id);
+
+      if (checkoutSession.metadata?.bookingType === "experience") {
+        const experienceBookingId = checkoutSession.metadata?.experienceBookingId;
+        if (experienceBookingId) await confirmExperienceBookingPayment(experienceBookingId, paymentIntentId);
+        break;
       }
+
+      const bookingId = checkoutSession.metadata?.bookingId;
+      if (bookingId) await confirmBookingPayment(bookingId, paymentIntentId);
       break;
     }
     default:

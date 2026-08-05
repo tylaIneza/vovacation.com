@@ -112,3 +112,17 @@ export async function getAllAmenities() {
     return [];
   }
 }
+
+// Lightweight picker list for admin forms (e.g. Deal's property select) that
+// only need an id/name, not the full getAdminProperties() shape.
+export async function getPropertyOptions() {
+  try {
+    return await prisma.property.findMany({
+      where: { status: "APPROVED", deletedAt: null },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, slug: true },
+    });
+  } catch {
+    return [];
+  }
+}

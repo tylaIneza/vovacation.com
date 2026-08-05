@@ -14,8 +14,10 @@ export function Logo({ className, iconClassName, tone = "dark" }: LogoProps) {
       <LogoIcon className={cn("h-8 w-8 shrink-0", iconClassName)} />
       <span
         className={cn(
-          "font-display text-xl font-bold tracking-tight",
-          tone === "dark" ? "text-foreground" : "text-white",
+          "font-display text-2xl font-extrabold tracking-tight",
+          tone === "dark"
+            ? "text-foreground"
+            : "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]",
         )}
       >
         vovacation

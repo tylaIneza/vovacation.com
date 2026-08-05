@@ -31,6 +31,8 @@ const PERMISSION_LABELS: Record<string, string> = {
   MANAGE_DESTINATIONS: "Manage destinations",
   MANAGE_CONTENT: "Manage content",
   MANAGE_PROMOTIONS: "Manage promotions",
+  MANAGE_DEALS: "Manage deals",
+  MANAGE_EXPERIENCES: "Manage experiences",
   MANAGE_SEO: "Manage SEO",
   MANAGE_SUPPORT: "Manage support",
   VIEW_ANALYTICS: "View analytics",

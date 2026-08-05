@@ -7,6 +7,8 @@ interface DestinationCardProps {
   image: string | null;
   propertyCount: number;
   slug: string;
+  /** Set on the first card of the homepage's destination grid — the likely actual LCP element, just below the hero — so it preloads instead of lazy-loading like the rest. */
+  priority?: boolean;
 }
 
 export function DestinationCard({
@@ -15,6 +17,7 @@ export function DestinationCard({
   image,
   propertyCount,
   slug,
+  priority,
 }: DestinationCardProps) {
   return (
     <Link
@@ -28,6 +31,8 @@ export function DestinationCard({
           fill
           sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
           className="object-cover transition-transform duration-500 group-hover:scale-105"
+          priority={priority}
+          loading={priority ? undefined : "lazy"}
         />
       ) : (
         <div className="h-full w-full bg-gradient-to-br from-primary-200 to-green-200" />

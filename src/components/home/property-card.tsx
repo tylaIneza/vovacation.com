@@ -25,6 +25,8 @@ interface PropertyCardProps {
   countryName: string;
   fromPrice: { amount: number; currency: string } | null;
   rating: { average: number; count: number };
+  /** Set on the first card of an above-the-fold grid (e.g. FeaturedStays) so next/image preloads it as the LCP candidate instead of lazy-loading it like every other card. */
+  priority?: boolean;
 }
 
 export function PropertyCard({
@@ -37,6 +39,7 @@ export function PropertyCard({
   countryName,
   fromPrice,
   rating,
+  priority,
 }: PropertyCardProps) {
   return (
     <div className="group flex h-full flex-col">
@@ -49,6 +52,8 @@ export function PropertyCard({
               fill
               sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
               className="object-cover transition-transform duration-500 group-hover:scale-105"
+              priority={priority}
+              loading={priority ? undefined : "lazy"}
             />
           ) : (
             <div className="h-full w-full bg-gradient-to-br from-green-200 to-gold-200" />

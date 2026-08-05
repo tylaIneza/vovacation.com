@@ -93,8 +93,17 @@ export function LeafletMap({ lat, lng, zoom = 13, interactive = false, onLocatio
         position={[lat, lng]}
         icon={pinIcon}
         draggable={interactive && !!onLocationSelect}
-        eventHandlers={
-          onLocationSelect
+        eventHandlers={{
+          // Leaflet marks its marker div role="button" tabindex="0" for
+          // keyboard users but never gives it an accessible name — the `alt`
+          // option is a no-op here since it only applies to <img> icons, and
+          // this is a DivIcon. `add` fires once Leaflet has actually created
+          // the icon element (a ref callback fires too early, before it
+          // exists), so set aria-label on it there.
+          add: (e) => {
+            (e.target as L.Marker).getElement()?.setAttribute("aria-label", "Property location on map");
+          },
+          ...(onLocationSelect
             ? {
                 dragend: (e) => {
                   const marker = e.target as L.Marker;
@@ -102,8 +111,8 @@ export function LeafletMap({ lat, lng, zoom = 13, interactive = false, onLocatio
                   onLocationSelect(position.lat, position.lng);
                 },
               }
-            : undefined
-        }
+            : {}),
+        }}
       />
       {interactive && onLocationSelect ? <ClickHandler onSelect={onLocationSelect} /> : null}
       <Recenter lat={lat} lng={lng} />

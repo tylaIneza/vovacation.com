@@ -39,6 +39,8 @@ const PERMISSION_LABELS: Record<string, string> = {
   MANAGE_DESTINATIONS: "Manage destinations",
   MANAGE_CONTENT: "Manage content",
   MANAGE_PROMOTIONS: "Manage promotions",
+  MANAGE_DEALS: "Manage deals",
+  MANAGE_EXPERIENCES: "Manage experiences",
   MANAGE_SEO: "Manage SEO",
   MANAGE_SUPPORT: "Manage support",
   VIEW_ANALYTICS: "View analytics",
@@ -55,11 +57,16 @@ export function CreateAdminDialog({ trigger }: { trigger: React.ReactNode }) {
     register,
     handleSubmit,
     control,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<CreateAdminInput>({
     resolver: zodResolver(createAdminSchema),
     defaultValues: { firstName: "", lastName: "", email: "", password: "", permissions: [] },
   });
+
+  const selectedPermissions = watch("permissions");
+  const allActiveSelected = ACTIVE_PERMISSIONS.every((p) => selectedPermissions.includes(p));
 
   async function onSubmit(values: CreateAdminInput) {
     setSubmitting(true);
@@ -115,7 +122,20 @@ export function CreateAdminDialog({ trigger }: { trigger: React.ReactNode }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label>Permissions</Label>
+            <div className="flex items-center justify-between">
+              <Label>Permissions</Label>
+              <button
+                type="button"
+                onClick={() =>
+                  setValue("permissions", allActiveSelected ? [] : [...ACTIVE_PERMISSIONS], {
+                    shouldDirty: true,
+                  })
+                }
+                className="text-sm text-primary hover:underline"
+              >
+                {allActiveSelected ? "Clear all" : "Select all"}
+              </button>
+            </div>
             <Controller
               control={control}
               name="permissions"

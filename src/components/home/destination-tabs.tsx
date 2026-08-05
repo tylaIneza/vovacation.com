@@ -29,7 +29,7 @@ export function DestinationTabs({ groups }: DestinationTabsProps) {
       {availableRegions.map((region) => (
         <TabsContent key={region} value={region}>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {groups[region].map((destination) => (
+            {groups[region].map((destination, index) => (
               <DestinationCard
                 key={destination.id}
                 title={destination.title}
@@ -37,6 +37,12 @@ export function DestinationTabs({ groups }: DestinationTabsProps) {
                 image={destination.image}
                 propertyCount={destination.propertyCount}
                 slug={destination.slug}
+                // Radix keeps every tab's content mounted (just hidden via
+                // CSS), so this must be scoped to the default/visible
+                // region's first card specifically — prioritizing an image
+                // in a hidden tab would just compete for bandwidth with the
+                // one that's actually the LCP element.
+                priority={region === defaultRegion && index === 0}
               />
             ))}
           </div>

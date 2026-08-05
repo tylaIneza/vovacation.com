@@ -3,12 +3,40 @@ import { X } from "lucide-react";
 import { LogoIcon } from "@/components/brand/logo-icon";
 import { siteConfig } from "@/config/site";
 import { InstagramGlyph, FacebookGlyph, LinkedinGlyph } from "./social-icons";
+import { T, type MessagePath } from "@/components/i18n/t";
 
-const columns = [
-  { title: "Company", links: siteConfig.footerLinks.company },
-  { title: "Support", links: siteConfig.footerLinks.support },
-  { title: "Partners", links: siteConfig.footerLinks.partners },
-  { title: "Legal", links: siteConfig.footerLinks.legal },
+const columns: { headingPath: MessagePath; links: { labelPath: MessagePath; href: string }[] }[] = [
+  {
+    headingPath: "footer.companyHeading",
+    links: [
+      { labelPath: "footer.aboutLink", href: "/about" },
+      { labelPath: "footer.careersLink", href: "/careers" },
+      { labelPath: "footer.pressLink", href: "/press" },
+    ],
+  },
+  {
+    headingPath: "footer.supportHeading",
+    links: [
+      { labelPath: "footer.helpCenterLink", href: "/help" },
+      { labelPath: "footer.safetyLink", href: "/help/safety" },
+      { labelPath: "footer.cancellationLink", href: "/help/cancellation" },
+      { labelPath: "footer.contactLink", href: "/contact" },
+    ],
+  },
+  {
+    headingPath: "footer.partnersHeading",
+    links: [
+      { labelPath: "footer.listPropertyLink", href: "/partner" },
+      { labelPath: "footer.partnerHelpLink", href: "/partner/help" },
+    ],
+  },
+  {
+    headingPath: "footer.legalHeading",
+    links: [
+      { labelPath: "footer.privacyLink", href: "/legal/privacy" },
+      { labelPath: "footer.termsLink", href: "/legal/terms" },
+    ],
+  },
 ];
 
 const SOCIAL_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -29,7 +57,7 @@ export function Footer() {
               <span className="font-display text-lg font-bold">vovacation</span>
             </div>
             <p className="mt-3 max-w-xs text-sm text-muted-foreground">
-              {siteConfig.tagline} Premium stays, honest prices, worldwide.
+              <T path="footer.tagline" />
             </p>
             <div className="mt-4 flex items-center gap-3">
               {siteConfig.social.map((item) => {
@@ -50,9 +78,17 @@ export function Footer() {
             </div>
           </div>
 
-          {columns.map((column) => (
-            <div key={column.title}>
-              <h3 className="text-sm font-semibold text-foreground">{column.title}</h3>
+          {columns.map((column, columnIndex) => (
+            <div key={columnIndex}>
+              {/* h2, not h3: the footer is a global component, so it can't
+                  assume every page has its own h2 directly above it (e.g.
+                  the search page's filter headings are hidden on mobile) —
+                  using h3 there produced a real h1->h3 level skip. Footer
+                  sections are top-level siblings of the page content, so h2
+                  is the correct level regardless of what precedes them. */}
+              <h2 className="text-sm font-semibold text-foreground">
+                <T path={column.headingPath} />
+              </h2>
               <ul className="mt-3 space-y-2">
                 {column.links.map((link) => (
                   <li key={link.href}>
@@ -60,7 +96,7 @@ export function Footer() {
                       href={link.href}
                       className="text-sm text-muted-foreground hover:text-foreground"
                     >
-                      {link.label}
+                      <T path={link.labelPath} />
                     </Link>
                   </li>
                 ))}
@@ -71,7 +107,9 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 text-sm text-muted-foreground sm:flex-row">
           <p>© {new Date().getFullYear()} VOVACATION. All rights reserved.</p>
-          <p>Made for travelers, everywhere.</p>
+          <p>
+            <T path="footer.madeFor" />
+          </p>
         </div>
       </div>
     </footer>

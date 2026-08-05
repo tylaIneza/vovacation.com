@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
 import { requireHotelOwner, assertOwnsProperty, ForbiddenError } from "@/lib/authorization";
 import { recordAuditLog } from "@/lib/audit-log";
+import { EmailService } from "@/lib/email/email-service";
+import { logger } from "@/lib/logger";
+import { validateImageBuffer } from "@/lib/image-validation";
 import { propertySchema, roomSchema, type PropertyInput, type RoomInput } from "@/features/admin/schemas";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -55,6 +58,17 @@ async function assertRoomImageBelongsToProperty(imageId: string, propertyId: str
   if (!image || image.room.propertyId !== propertyId) {
     throw new ForbiddenError("This image doesn't belong to that property");
   }
+}
+
+/**
+ * The public /hotel/[slug] page is ISR'd (revalidate: 300) — see
+ * revalidatePropertyPublicPage in admin/property.actions.ts for the same
+ * helper's full rationale. A no-op for a property that isn't APPROVED yet
+ * (DRAFT/SUBMITTED/REJECTED), which is fine — nothing is cached for it.
+ */
+async function revalidatePropertyPublicPage(propertyId: string) {
+  const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { slug: true } });
+  if (property) revalidatePath(`/hotel/${property.slug}`);
 }
 
 /**
@@ -143,6 +157,7 @@ export async function updateMyProperty(propertyId: string, input: PropertyInput)
   });
 
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  revalidatePath(`/hotel/${parsed.data.slug}`);
   return { success: true as const };
 }
 
@@ -162,6 +177,7 @@ export async function updateMyPropertyPolicies(
     },
   });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -205,17 +221,40 @@ export async function submitMyPropertyForReview(propertyId: string) {
     description: `Submitted "${property.name}" for review`,
   });
 
-  const superAdmins = await prisma.user.findMany({ where: { role: "SUPER_ADMIN", deletedAt: null }, select: { id: true } });
+  const superAdmins = await prisma.user.findMany({
+    where: { role: "SUPER_ADMIN", deletedAt: null },
+    select: { id: true, email: true },
+  });
+  const notificationMessage = `${session.user.name ?? "A partner"} submitted "${property.name}" for review.`;
   await prisma.notification.createMany({
     data: superAdmins.map((admin) => ({
       userId: admin.id,
       title: "New property submitted for review",
-      message: `${session.user.name ?? "A partner"} submitted "${property.name}" for review.`,
+      message: notificationMessage,
     })),
   });
 
+  logger.info("admin.property_submitted", { propertyId, ownerId: session.user.id });
+
+  const reviewUrl = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/admin/properties/${propertyId}`;
+  await Promise.all(
+    superAdmins.map((admin) =>
+      EmailService.sendAdminNotification(admin.email, {
+        title: "New property submitted for review",
+        message: notificationMessage,
+        actionUrl: reviewUrl,
+        actionLabel: "Review property",
+      }),
+    ),
+  );
+
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
   revalidatePath("/admin/properties");
+  // A previously-APPROVED property being resubmitted (e.g. after edits)
+  // stops matching getPropertyBySlug's status filter the moment it becomes
+  // SUBMITTED — without this, guests could see a stale "live" page for up
+  // to the 5-minute ISR window instead of it correctly disappearing.
+  revalidatePath(`/hotel/${property.slug}`);
   return { success: true as const };
 }
 
@@ -227,6 +266,7 @@ export async function createMyRoom(propertyId: string, input: RoomInput) {
 
   await prisma.room.create({ data: { propertyId, ...parsed.data } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -239,6 +279,7 @@ export async function updateMyRoom(roomId: string, propertyId: string, input: Ro
 
   await prisma.room.update({ where: { id: roomId }, data: parsed.data });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -248,6 +289,7 @@ export async function deleteMyRoom(roomId: string, propertyId: string) {
   await assertRoomBelongsToProperty(roomId, propertyId);
   await prisma.room.update({ where: { id: roomId }, data: { deletedAt: new Date() } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -302,6 +344,10 @@ export async function uploadMyPropertyImage(propertyId: string, formData: FormDa
   if (file.size > MAX_IMAGE_BYTES) return { success: false as const, error: "Image must be under 8MB" };
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  const validation = await validateImageBuffer(buffer);
+  if (!validation.valid) return { success: false as const, error: validation.error };
+
   const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
 
   try {
@@ -320,6 +366,7 @@ export async function uploadMyPropertyImage(propertyId: string, formData: FormDa
     });
 
     revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+    await revalidatePropertyPublicPage(propertyId);
     return { success: true as const };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed";
@@ -333,6 +380,7 @@ export async function deleteMyPropertyImage(imageId: string, propertyId: string)
   await assertImageBelongsToProperty(imageId, propertyId);
   await prisma.propertyImage.delete({ where: { id: imageId } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -345,6 +393,7 @@ export async function setMyCoverImage(imageId: string, propertyId: string) {
     prisma.propertyImage.update({ where: { id: imageId }, data: { isCover: true } }),
   ]);
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -363,6 +412,10 @@ export async function uploadMyRoomImage(roomId: string, propertyId: string, form
   if (file.size > MAX_IMAGE_BYTES) return { success: false as const, error: "Image must be under 8MB" };
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  const validation = await validateImageBuffer(buffer);
+  if (!validation.valid) return { success: false as const, error: validation.error };
+
   const dataUri = `data:${file.type};base64,${buffer.toString("base64")}`;
 
   try {
@@ -376,6 +429,7 @@ export async function uploadMyRoomImage(roomId: string, propertyId: string, form
     });
 
     revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+    await revalidatePropertyPublicPage(propertyId);
     return { success: true as const };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed";
@@ -389,6 +443,7 @@ export async function deleteMyRoomImage(imageId: string, propertyId: string) {
   await assertRoomImageBelongsToProperty(imageId, propertyId);
   await prisma.roomImage.delete({ where: { id: imageId } });
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }
 
@@ -405,5 +460,6 @@ export async function toggleMyAmenity(propertyId: string, amenityId: string, ena
     await prisma.propertyAmenity.delete({ where: { propertyId_amenityId: { propertyId, amenityId } } });
   }
   revalidatePath(`/partner/dashboard/properties/${propertyId}`);
+  await revalidatePropertyPublicPage(propertyId);
   return { success: true as const };
 }

@@ -12,7 +12,7 @@ import { WriteReviewDialog } from "@/features/review/components/write-review-dia
 import { EditReviewDialog } from "@/features/review/components/edit-review-dialog";
 import { DeleteReviewButton } from "@/features/review/components/delete-review-button";
 
-export const metadata: Metadata = { title: "My reviews" };
+export const metadata: Metadata = { title: "My reviews", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 interface ReviewsPageProps {
@@ -82,8 +82,12 @@ export default async function ReviewsPage({ searchParams }: ReviewsPageProps) {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant={review.approved ? "default" : "secondary"}>
-                      {review.approved ? "Published" : "Pending approval"}
+                    <Badge variant={review.status === "APPROVED" ? "default" : "secondary"}>
+                      {review.status === "APPROVED"
+                        ? "Published"
+                        : review.status === "HIDDEN"
+                          ? "Hidden"
+                          : "Pending approval"}
                     </Badge>
                     <span className="flex items-center gap-1 text-sm">
                       <Star className="h-3.5 w-3.5 fill-gold text-gold" />

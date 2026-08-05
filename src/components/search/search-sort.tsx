@@ -19,7 +19,11 @@ export function SearchSort() {
 
   return (
     <Select value={current} onValueChange={handleChange}>
-      <SelectTrigger className="w-48">
+      {/* Radix only fills in SelectValue's text once its client-side mount
+          effect runs — until then (or if JS is slow/disabled) the trigger
+          has no accessible name at all. A static aria-label is present in
+          the SSR'd HTML from the first paint. */}
+      <SelectTrigger className="w-48" aria-label="Sort by">
         <SelectValue placeholder="Sort by" />
       </SelectTrigger>
       <SelectContent>

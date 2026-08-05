@@ -31,6 +31,8 @@ const EMPTY_DEFAULTS: CouponInput = {
   code: "",
   discountType: "PERCENTAGE",
   value: 10,
+  minSpend: undefined,
+  maxDiscount: undefined,
   expiryDate: "",
   active: true,
 };
@@ -59,7 +61,7 @@ export function CouponFormDialog({ couponId, defaultValues, trigger }: CouponFor
       toast.error(result.error);
       return;
     }
-    toast.success(couponId ? "Deal updated" : "Deal created");
+    toast.success(couponId ? "Coupon updated" : "Coupon created");
     setOpen(false);
     router.refresh();
   }
@@ -115,6 +117,33 @@ export function CouponFormDialog({ couponId, defaultValues, trigger }: CouponFor
                 {...register("value", { valueAsNumber: true })}
               />
               {errors.value ? <p className="text-sm text-destructive">{errors.value.message}</p> : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="coupon-min-spend">Minimum spend (optional)</Label>
+              <Input
+                id="coupon-min-spend"
+                type="number"
+                step="0.01"
+                min={0}
+                placeholder="No minimum"
+                {...register("minSpend", { valueAsNumber: true, setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
+              />
+              {errors.minSpend ? <p className="text-sm text-destructive">{errors.minSpend.message}</p> : null}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="coupon-max-discount">Max discount (optional)</Label>
+              <Input
+                id="coupon-max-discount"
+                type="number"
+                step="0.01"
+                min={0}
+                placeholder="No cap"
+                {...register("maxDiscount", { valueAsNumber: true, setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
+              />
+              {errors.maxDiscount ? <p className="text-sm text-destructive">{errors.maxDiscount.message}</p> : null}
             </div>
           </div>
 

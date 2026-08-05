@@ -1,16 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { createBooking } from "@/actions/booking.actions";
+import { applyCouponCode } from "@/actions/coupon.actions";
 import { checkoutSchema, type CheckoutInput } from "@/features/booking/schemas";
+import { computeBookingPrice, computeSubtotal } from "@/lib/pricing";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateRange } from "@/utils/date";
 
@@ -38,11 +41,23 @@ export function CheckoutForm({
   guestEmail,
 }: CheckoutFormProps) {
   const [submitting, setSubmitting] = useState(false);
-  const total = room.pricePerNight * nights;
+  const [couponInput, setCouponInput] = useState("");
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
+
+  const subtotal = computeSubtotal(room.pricePerNight, nights);
+  // Pure, server-mirrored math — purely for display. The actual charge is
+  // always computed by createBooking() on the server, which never trusts
+  // this value; see the discount re-validation there.
+  const price = useMemo(
+    () => computeBookingPrice(room.pricePerNight, nights, appliedCoupon?.discountAmount ?? 0),
+    [room.pricePerNight, nights, appliedCoupon],
+  );
 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<CheckoutInput>({
     resolver: zodResolver(checkoutSchema),
@@ -54,8 +69,31 @@ export function CheckoutForm({
       children: childrenCount,
       phone: "",
       nationality: "",
+      couponCode: undefined,
     },
   });
+
+  async function handleApplyCoupon() {
+    if (!couponInput.trim()) return;
+    setApplyingCoupon(true);
+    const result = await applyCouponCode(couponInput.trim(), subtotal);
+    setApplyingCoupon(false);
+
+    if (!result.success) {
+      toast.error(result.error);
+      return;
+    }
+
+    setAppliedCoupon({ code: result.code, discountAmount: result.discountAmount });
+    setValue("couponCode", result.code);
+    toast.success(`Coupon ${result.code} applied — you saved ${formatCurrency(result.discountAmount, room.currency)}`);
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setValue("couponCode", undefined);
+  }
 
   async function onSubmit(values: CheckoutInput) {
     setSubmitting(true);
@@ -83,6 +121,7 @@ export function CheckoutForm({
         <input type="hidden" {...register("checkOut")} />
         <input type="hidden" {...register("adults", { valueAsNumber: true })} />
         <input type="hidden" {...register("children", { valueAsNumber: true })} />
+        <input type="hidden" {...register("couponCode")} />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -110,7 +149,7 @@ export function CheckoutForm({
         <Separator />
 
         <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? "Redirecting to payment…" : `Pay ${formatCurrency(total, room.currency)}`}
+          {submitting ? "Redirecting to payment…" : `Pay ${formatCurrency(price.grandTotal, room.currency)}`}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
           You&apos;ll be redirected to Stripe to complete payment securely.
@@ -148,20 +187,75 @@ export function CheckoutForm({
               {adults + childrenCount} guest{adults + childrenCount === 1 ? "" : "s"}
             </dd>
           </div>
+        </dl>
+
+        <Separator />
+
+        <div className="space-y-1.5">
+          <Label htmlFor="coupon">Coupon code</Label>
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+              <span className="font-medium">{appliedCoupon.code} applied</span>
+              <button
+                type="button"
+                onClick={handleRemoveCoupon}
+                aria-label="Remove coupon"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input
+                id="coupon"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="Enter code"
+                className="uppercase"
+              />
+              <Button type="button" variant="outline" disabled={applyingCoupon} onClick={handleApplyCoupon}>
+                {applyingCoupon ? "Checking…" : "Apply"}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <Separator />
+
+        <dl className="space-y-2 text-sm">
           <div className="flex justify-between">
             <dt className="text-muted-foreground">
               {formatCurrency(room.pricePerNight, room.currency)} × {nights} night
               {nights === 1 ? "" : "s"}
             </dt>
-            <dd>{formatCurrency(total, room.currency)}</dd>
+            <dd>{formatCurrency(price.subtotal, room.currency)}</dd>
           </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Taxes</dt>
+            <dd>{formatCurrency(price.taxAmount, room.currency)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Service fee</dt>
+            <dd>{formatCurrency(price.serviceFee, room.currency)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Cleaning fee</dt>
+            <dd>{formatCurrency(price.cleaningFee, room.currency)}</dd>
+          </div>
+          {price.discountAmount > 0 ? (
+            <div className="flex justify-between text-primary-600">
+              <dt>Discount ({appliedCoupon?.code})</dt>
+              <dd>−{formatCurrency(price.discountAmount, room.currency)}</dd>
+            </div>
+          ) : null}
         </dl>
 
         <Separator />
 
         <div className="flex justify-between font-semibold">
           <span>Total</span>
-          <span>{formatCurrency(total, room.currency)}</span>
+          <span>{formatCurrency(price.grandTotal, room.currency)}</span>
         </div>
       </div>
     </form>

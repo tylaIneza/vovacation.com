@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getUserNotifications } from "@/services/notification.service";
 import { NotificationList } from "@/components/dashboard/notification-list";
 
-export const metadata: Metadata = { title: "Notifications" };
+export const metadata: Metadata = { title: "Notifications", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function NotificationsPage() {

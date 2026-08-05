@@ -1,27 +1,36 @@
 import type { Metadata } from "next";
 import { format } from "date-fns";
 import { Plus } from "lucide-react";
-import { getAdminCoupons } from "@/services/admin/coupon.service";
+import { getAdminDeals } from "@/services/admin/deal.service";
+import { getPropertyOptions } from "@/services/admin/property.service";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CouponFormDialog } from "@/features/admin/components/coupon-form-dialog";
-import { CouponRowActions } from "@/components/admin/coupon-row-actions";
+import { DealFormDialog } from "@/features/admin/components/deal-form-dialog";
+import { DealRowActions } from "@/components/admin/deal-row-actions";
 
 export const metadata: Metadata = { title: "Manage deals" };
 export const dynamic = "force-dynamic";
 
+const CATEGORY_LABELS: Record<string, string> = {
+  WEEKEND: "Weekend getaway",
+  LUXURY: "Luxury escape",
+  LAST_MINUTE: "Last-minute deal",
+  SEASONAL: "Seasonal",
+};
+
 export default async function AdminDealsPage() {
-  const coupons = await getAdminCoupons();
+  const [deals, properties] = await Promise.all([getAdminDeals(), getPropertyOptions()]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold">Deals</h1>
-          <p className="text-sm text-muted-foreground">Discount codes for checkout.</p>
+          <p className="text-sm text-muted-foreground">Merchandised promotions tied to a property.</p>
         </div>
-        <CouponFormDialog
+        <DealFormDialog
+          properties={properties}
           trigger={
             <Button className="gap-2">
               <Plus className="h-4 w-4" />
@@ -35,39 +44,42 @@ export default async function AdminDealsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>Discount</TableHead>
-              <TableHead>Expires</TableHead>
+              <TableHead>Title</TableHead>
+              <TableHead>Property</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Dates</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {coupons.length === 0 ? (
+            {deals.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                   No deals yet.
                 </TableCell>
               </TableRow>
             ) : (
-              coupons.map((coupon) => (
-                <TableRow key={coupon.id}>
-                  <TableCell className="font-mono font-medium">{coupon.code}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {coupon.discountType === "PERCENTAGE"
-                      ? `${coupon.value.toNumber()}%`
-                      : `$${coupon.value.toNumber()}`}
+              deals.map((deal) => (
+                <TableRow key={deal.id}>
+                  <TableCell className="font-medium">
+                    {deal.title}
+                    {deal.featured ? <Badge className="ml-2">Featured</Badge> : null}
                   </TableCell>
+                  <TableCell className="text-muted-foreground">{deal.property.name}</TableCell>
+                  <TableCell className="text-muted-foreground">{CATEGORY_LABELS[deal.category]}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {coupon.expiryDate ? format(coupon.expiryDate, "MMM d, yyyy") : "No expiry"}
+                    {deal.startDate && deal.endDate
+                      ? `${format(deal.startDate, "MMM d")} – ${format(deal.endDate, "MMM d, yyyy")}`
+                      : "No date limit"}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={coupon.active ? "default" : "secondary"}>
-                      {coupon.active ? "Active" : "Inactive"}
+                    <Badge variant={deal.active ? "default" : "secondary"}>
+                      {deal.active ? "Active" : "Inactive"}
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <CouponRowActions coupon={{ ...coupon, value: coupon.value.toNumber() }} />
+                    <DealRowActions deal={deal} properties={properties} />
                   </TableCell>
                 </TableRow>
               ))

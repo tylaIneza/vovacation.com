@@ -53,6 +53,7 @@ export function GuestsPicker({ value, onChange, className }: GuestsPickerProps) 
                 size="icon"
                 className="h-7 w-7 rounded-full"
                 disabled={value[field.key] <= field.min}
+                aria-label={`Decrease ${field.label.toLowerCase()}`}
                 onClick={() =>
                   onChange({ ...value, [field.key]: Math.max(field.min, value[field.key] - 1) })
                 }
@@ -65,6 +66,7 @@ export function GuestsPicker({ value, onChange, className }: GuestsPickerProps) 
                 variant="outline"
                 size="icon"
                 className="h-7 w-7 rounded-full"
+                aria-label={`Increase ${field.label.toLowerCase()}`}
                 onClick={() => onChange({ ...value, [field.key]: value[field.key] + 1 })}
               >
                 <Plus className="h-3 w-3" />

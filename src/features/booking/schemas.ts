@@ -9,6 +9,7 @@ export const checkoutSchema = z
     children: z.number().int().min(0),
     phone: z.string().min(6, "Enter a valid phone number"),
     nationality: z.string().min(2, "Enter your country"),
+    couponCode: z.string().optional(),
   })
   .refine((data) => Date.parse(data.checkOut) > Date.parse(data.checkIn), {
     message: "Check-out must be after check-in",

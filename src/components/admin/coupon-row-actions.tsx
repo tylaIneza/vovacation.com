@@ -21,7 +21,11 @@ import type { AdminCoupon } from "@/services/admin/coupon.service";
 
 // Prisma's Decimal isn't a plain object, so it can't cross the
 // Server -> Client Component boundary — the caller converts it to a number.
-type SerializableCoupon = Omit<AdminCoupon, "value"> & { value: number };
+type SerializableCoupon = Omit<AdminCoupon, "value" | "minSpend" | "maxDiscount"> & {
+  value: number;
+  minSpend: number | null;
+  maxDiscount: number | null;
+};
 
 export function CouponRowActions({ coupon }: { coupon: SerializableCoupon }) {
   const router = useRouter();
@@ -30,7 +34,7 @@ export function CouponRowActions({ coupon }: { coupon: SerializableCoupon }) {
   function handleDelete() {
     startTransition(async () => {
       await deleteCoupon(coupon.id);
-      toast.success("Deal deleted");
+      toast.success("Code deleted");
       router.refresh();
     });
   }
@@ -43,6 +47,8 @@ export function CouponRowActions({ coupon }: { coupon: SerializableCoupon }) {
           code: coupon.code,
           discountType: coupon.discountType,
           value: coupon.value,
+          minSpend: coupon.minSpend ?? undefined,
+          maxDiscount: coupon.maxDiscount ?? undefined,
           expiryDate: coupon.expiryDate ? coupon.expiryDate.toISOString().slice(0, 10) : "",
           active: coupon.active,
         }}
@@ -60,7 +66,7 @@ export function CouponRowActions({ coupon }: { coupon: SerializableCoupon }) {
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this deal?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this code?</AlertDialogTitle>
             <AlertDialogDescription>The code will stop working immediately.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

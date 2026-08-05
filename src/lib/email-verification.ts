@@ -1,14 +1,10 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { EmailService } from "@/lib/email/email-service";
 
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-/**
- * Creates a verification token and "sends" the email. No transactional email
- * provider is configured in this project (same gap as requestPasswordReset in
- * auth.actions.ts) — the link is logged for local development instead of
- * silently pretending an email went out.
- */
+/** Creates a verification token and sends the verification email via EmailService (see src/lib/email/). */
 export async function createAndSendVerificationEmail(email: string) {
   const token = randomUUID();
   await prisma.verificationToken.create({
@@ -19,7 +15,8 @@ export async function createAndSendVerificationEmail(email: string) {
     },
   });
 
-  console.info(`[email-verification] ${email}: /verify-email?token=${token}`);
+  const origin = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  await EmailService.sendEmailVerification(email, `${origin}/verify-email?token=${token}`);
   return token;
 }
 

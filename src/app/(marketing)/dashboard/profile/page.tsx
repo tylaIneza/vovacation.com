@@ -7,7 +7,7 @@ import { AvatarUpload } from "@/features/profile/components/avatar-upload";
 import { ProfileForm } from "@/features/profile/components/profile-form";
 import { ChangePasswordForm } from "@/features/profile/components/change-password-form";
 
-export const metadata: Metadata = { title: "Profile" };
+export const metadata: Metadata = { title: "Profile", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {

@@ -26,12 +26,14 @@ export async function createCoupon(input: CouponInput) {
       code: parsed.data.code,
       discountType: parsed.data.discountType,
       value: parsed.data.value,
+      minSpend: parsed.data.minSpend ?? null,
+      maxDiscount: parsed.data.maxDiscount ?? null,
       expiryDate: parsed.data.expiryDate ? new Date(parsed.data.expiryDate) : null,
       active: parsed.data.active,
     },
   });
 
-  revalidatePath("/admin/deals");
+  revalidatePath("/admin/coupons");
   return { success: true as const };
 }
 
@@ -49,18 +51,20 @@ export async function updateCoupon(id: string, input: CouponInput) {
       code: parsed.data.code,
       discountType: parsed.data.discountType,
       value: parsed.data.value,
+      minSpend: parsed.data.minSpend ?? null,
+      maxDiscount: parsed.data.maxDiscount ?? null,
       expiryDate: parsed.data.expiryDate ? new Date(parsed.data.expiryDate) : null,
       active: parsed.data.active,
     },
   });
 
-  revalidatePath("/admin/deals");
+  revalidatePath("/admin/coupons");
   return { success: true as const };
 }
 
 export async function deleteCoupon(id: string) {
   await requirePermission("MANAGE_PROMOTIONS");
   await prisma.coupon.delete({ where: { id } });
-  revalidatePath("/admin/deals");
+  revalidatePath("/admin/coupons");
   return { success: true as const };
 }

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { hash } from "bcryptjs";
+import worldCountries from "world-countries";
 
 if (!process.env.DATABASE_URL) {
   throw new Error(
@@ -35,13 +36,13 @@ const AMENITIES = [
   { name: "Air conditioning", icon: "snowflake" },
 ];
 
-const COUNTRIES = [
-  { name: "Rwanda", code: "RW", flag: "🇷🇼" },
-  { name: "South Africa", code: "ZA", flag: "🇿🇦" },
-  { name: "Tanzania", code: "TZ", flag: "🇹🇿" },
-  { name: "Morocco", code: "MA", flag: "🇲🇦" },
-  { name: "United Arab Emirates", code: "AE", flag: "🇦🇪" },
-];
+// Every UN-member sovereign state (194) — excludes dependent territories like
+// Bermuda or uninhabited ones like Bouvet Island, which don't make sense as a
+// "country of residence" choice on the registration forms.
+const COUNTRIES = worldCountries
+  .filter((country) => country.independent)
+  .map((country) => ({ name: country.name.common, code: country.cca2, flag: country.flag }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 
 const CITIES = [
   { countryCode: "RW", name: "Kigali", latitude: -1.9441, longitude: 30.0619 },

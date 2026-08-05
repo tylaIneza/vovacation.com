@@ -32,7 +32,7 @@ export async function createReview(input: ReviewInput) {
       staff: parsed.data.staff,
       title: parsed.data.title,
       comment: parsed.data.comment,
-      approved: false,
+      status: "PENDING",
     },
   });
 
@@ -49,7 +49,10 @@ export async function updateReview(input: EditReviewInput) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const review = await prisma.review.findUnique({ where: { id: parsed.data.reviewId } });
+  const review = await prisma.review.findUnique({
+    where: { id: parsed.data.reviewId },
+    include: { property: { select: { slug: true } } },
+  });
   if (!review || review.userId !== session.user.id) {
     return { success: false as const, error: "Review not found" };
   }
@@ -65,11 +68,15 @@ export async function updateReview(input: EditReviewInput) {
       staff: parsed.data.staff,
       title: parsed.data.title,
       comment: parsed.data.comment,
-      approved: false, // re-moderate after edits
+      status: "PENDING", // re-moderate after edits
     },
   });
 
   revalidatePath("/dashboard/reviews");
+  // Was possibly APPROVED and visible on the hotel page before this edit
+  // reset it to PENDING — reflect its disappearance immediately rather
+  // than waiting out the page's ISR window.
+  revalidatePath(`/hotel/${review.property.slug}`);
   return { success: true as const };
 }
 
@@ -77,12 +84,16 @@ export async function deleteReview(reviewId: string) {
   const session = await auth();
   if (!session?.user) return { success: false as const, error: "Sign in required" };
 
-  const review = await prisma.review.findUnique({ where: { id: reviewId } });
+  const review = await prisma.review.findUnique({
+    where: { id: reviewId },
+    include: { property: { select: { slug: true } } },
+  });
   if (!review || review.userId !== session.user.id) {
     return { success: false as const, error: "Review not found" };
   }
 
   await prisma.review.delete({ where: { id: reviewId } });
   revalidatePath("/dashboard/reviews");
+  revalidatePath(`/hotel/${review.property.slug}`);
   return { success: true as const };
 }

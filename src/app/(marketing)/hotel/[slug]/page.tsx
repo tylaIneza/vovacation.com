@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Star } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
-import { auth } from "@/lib/auth";
-import { getPropertyBySlug, getSimilarProperties } from "@/services/property.service";
+import { getPropertyBySlug, getSimilarProperties, type PropertyDetail } from "@/services/property.service";
 import { getPropertyReviewDetail } from "@/services/review.service";
-import { isPropertyWishlisted } from "@/services/wishlist.service";
 import { PropertyGallery } from "@/components/property/property-gallery";
 import { AmenitiesGrid } from "@/components/property/amenities-grid";
 import { RoomSelector } from "@/components/property/room-selector";
@@ -13,9 +12,46 @@ import { ReviewsSection } from "@/components/property/reviews-section";
 import { PropertyMap } from "@/components/property/property-map";
 import { SimilarProperties } from "@/components/property/similar-properties";
 import { WishlistButton } from "@/components/property/wishlist-button";
+import { Breadcrumbs } from "@/components/seo/breadcrumbs";
 import { reviewScoreLabel } from "@/utils/reviews";
+import { siteConfig } from "@/config/site";
+import { buildAggregateRating, buildOffer, buildReview } from "@/lib/seo/json-ld";
+import { JsonLd } from "@/lib/seo/json-ld-script";
+import { canonicalAlternates } from "@/lib/seo/metadata";
 
-export const dynamic = "force-dynamic";
+/**
+ * Below-the-fold and its own independent query — streamed in behind a
+ * Suspense boundary instead of blocking the rest of the page (gallery,
+ * rooms, reviews) on it. Takes just the fields getSimilarProperties needs,
+ * not the whole PropertyDetail, so its own re-render doesn't depend on
+ * anything above.
+ */
+async function SimilarPropertiesSection({ property }: { property: Pick<PropertyDetail, "id" | "cityId" | "propertyType"> }) {
+  const similarProperties = await getSimilarProperties(property);
+  return <SimilarProperties properties={similarProperties} />;
+}
+
+function SimilarPropertiesSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="animate-pulse space-y-2">
+          <div className="h-40 rounded-xl bg-muted" />
+          <div className="h-4 w-2/3 rounded bg-muted" />
+          <div className="h-4 w-1/3 rounded bg-muted" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ISR — this page has no per-request/session dependency (the wishlist
+// heart button fetches its own auth-dependent state client-side, see
+// wishlist-button.tsx, precisely so this page doesn't need to be dynamic).
+// Revalidated on-demand too: every partner/admin mutation that changes a
+// property (reviewProperty, updateMyProperty, image/room/amenity changes,
+// createReview via moderation, etc.) calls revalidatePath for this route.
+export const revalidate = 300;
 
 interface PropertyPageProps {
   params: Promise<{ slug: string }>;
@@ -26,14 +62,17 @@ export async function generateMetadata({ params }: PropertyPageProps): Promise<M
   const property = await getPropertyBySlug(slug);
   if (!property) return {};
 
+  const description = property.description ?? `Book ${property.name} in ${property.city.name}.`;
+
   return {
     title: property.name,
-    description: property.description ?? `Book ${property.name} in ${property.city.name}.`,
-    openGraph: {
-      title: property.name,
-      description: property.description ?? undefined,
-      images: property.images[0] ? [property.images[0].url] : undefined,
-    },
+    description,
+    alternates: canonicalAlternates(`/hotel/${property.slug}`),
+    // og:image / twitter:image come from opengraph-image.tsx in this same
+    // segment (a generated branded card with price/rating, not just the
+    // raw cover photo) — no images field here to avoid a duplicate tag.
+    openGraph: { title: property.name, description },
+    twitter: { card: "summary_large_image", title: property.name, description },
   };
 }
 
@@ -42,12 +81,59 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
   const property = await getPropertyBySlug(slug);
   if (!property) notFound();
 
-  const session = await auth();
-  const [reviewDetail, similarProperties, wishlisted] = await Promise.all([
-    getPropertyReviewDetail(property.id),
-    getSimilarProperties(property),
-    session?.user ? isPropertyWishlisted(session.user.id, property.id) : Promise.resolve(false),
-  ]);
+  const reviewDetail = await getPropertyReviewDetail(property.id);
+
+  const roomPrices = property.rooms.map((room) => room.pricePerNight.toNumber());
+  const lowestPrice = roomPrices.length > 0 ? Math.min(...roomPrices) : undefined;
+  const currency = property.rooms[0]?.currency;
+
+  const hotelJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Hotel",
+    name: property.name,
+    description: property.description ?? undefined,
+    url: `${siteConfig.url}/hotel/${property.slug}`,
+    image: property.images.map((image) => image.url),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: property.address ?? undefined,
+      addressLocality: property.city.name,
+      addressCountry: property.country.name,
+    },
+    ...(property.latitude != null && property.longitude != null
+      ? { geo: { "@type": "GeoCoordinates", latitude: property.latitude, longitude: property.longitude } }
+      : {}),
+    ...(property.starRating ? { starRating: { "@type": "Rating", ratingValue: property.starRating } } : {}),
+    ...(reviewDetail.count > 0
+      ? { aggregateRating: buildAggregateRating({ ratingValue: reviewDetail.average, reviewCount: reviewDetail.count }) }
+      : {}),
+    ...(reviewDetail.reviews.length > 0
+      ? {
+          review: reviewDetail.reviews.map((r) =>
+            buildReview({
+              author: r.reviewerName,
+              rating: r.rating,
+              headline: r.title ?? undefined,
+              reviewBody: r.comment ?? undefined,
+              datePublished: r.createdAt.toISOString(),
+            }),
+          ),
+        }
+      : {}),
+    ...(lowestPrice !== undefined ? { priceRange: `${currency ?? ""} ${lowestPrice}+` } : {}),
+    ...(property.rooms.length > 0
+      ? {
+          makesOffer: property.rooms.map((room) =>
+            buildOffer({
+              name: room.name,
+              price: room.pricePerNight.toNumber(),
+              priceCurrency: room.currency,
+              url: `${siteConfig.url}/hotel/${property.slug}`,
+            }),
+          ),
+        }
+      : {}),
+  };
 
   const rooms = property.rooms.map((room) => ({
     id: room.id,
@@ -66,7 +152,16 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <PropertyGallery images={property.images} propertyName={property.name} />
+      <JsonLd data={hotelJsonLd} />
+      <Breadcrumbs
+        items={[
+          { name: property.city.name, path: `/search?destination=${encodeURIComponent(property.city.name)}` },
+          { name: property.name, path: `/hotel/${property.slug}` },
+        ]}
+      />
+      <div className="mt-4">
+        <PropertyGallery images={property.images} propertyName={property.name} />
+      </div>
 
       <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_320px]">
         <div className="space-y-8">
@@ -96,12 +191,7 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
                     </span>
                   </span>
                 ) : null}
-                <WishlistButton
-                  propertyId={property.id}
-                  initialWishlisted={wishlisted}
-                  isAuthenticated={Boolean(session?.user)}
-                  className="border border-border"
-                />
+                <WishlistButton propertyId={property.id} className="border border-border" />
               </div>
             </div>
             {property.description ? (
@@ -139,6 +229,8 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
             address={property.address}
             cityName={property.city.name}
             countryName={property.country.name}
+            latitude={property.latitude}
+            longitude={property.longitude}
           />
         </div>
 
@@ -154,7 +246,9 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
 
       <Separator className="my-10" />
 
-      <SimilarProperties properties={similarProperties} />
+      <Suspense fallback={<SimilarPropertiesSkeleton />}>
+        <SimilarPropertiesSection property={property} />
+      </Suspense>
     </div>
   );
 }

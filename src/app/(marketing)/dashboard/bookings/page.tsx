@@ -5,7 +5,7 @@ import { getUserBookings } from "@/services/booking.service";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingCard } from "@/components/dashboard/booking-card";
 
-export const metadata: Metadata = { title: "My bookings" };
+export const metadata: Metadata = { title: "My bookings", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 function EmptyState({ label }: { label: string }) {
