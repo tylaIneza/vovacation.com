@@ -54,11 +54,11 @@ export function PropertyMap({ address, cityName, countryName, latitude, longitud
           {NEARBY_CATEGORIES.map((category) => (
             <div
               key={category.label}
-              className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground"
+              className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground transition-colors hover:border-primary-200 hover:bg-primary-50/30"
             >
               <category.icon className="h-5 w-5" />
               {category.label}
-              <span className="text-[11px]">Coming soon</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium">Coming soon</span>
             </div>
           ))}
         </div>

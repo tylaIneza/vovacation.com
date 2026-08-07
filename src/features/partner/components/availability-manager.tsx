@@ -4,18 +4,21 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { setMyRoomAvailability } from "@/actions/partner/property.actions";
+import { AvailabilityCalendar } from "@/features/partner/components/availability-calendar";
 
 interface Room {
   id: string;
   name: string;
   quantity: number;
   availability: { date: Date; totalUnits: number; isBlocked: boolean }[];
+  bookings: { checkInDate: Date; checkOutDate: Date }[];
 }
 
 interface AvailabilityFormValues {
@@ -105,17 +108,25 @@ export function AvailabilityManager({ propertyId, rooms }: { propertyId: string;
             render={({ field }) => <Switch id="isBlocked" checked={field.value} onCheckedChange={field.onChange} />}
           />
         </div>
-        <Button type="submit" disabled={submitting} className="sm:col-span-1">
+        <Button type="submit" disabled={submitting} className="gap-2 sm:col-span-1">
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {submitting ? "Saving…" : "Save"}
         </Button>
       </form>
 
       {selectedRoom ? (
-        <div className="text-xs text-muted-foreground">
-          {futureDates.length === 0
-            ? "No upcoming availability set for this room yet."
-            : `${futureDates.length} upcoming date${futureDates.length === 1 ? "" : "s"} configured, next: ${new Date(futureDates[0].date).toLocaleDateString()}`}
-        </div>
+        <>
+          <div className="text-xs text-muted-foreground">
+            {futureDates.length === 0
+              ? "No custom availability set for this room — showing default units unless booked."
+              : `${futureDates.length} custom date${futureDates.length === 1 ? "" : "s"} configured, next: ${new Date(futureDates[0].date).toLocaleDateString()}`}
+          </div>
+          <AvailabilityCalendar
+            availability={selectedRoom.availability}
+            bookedRanges={selectedRoom.bookings}
+            defaultUnits={selectedRoom.quantity}
+          />
+        </>
       ) : null}
     </div>
   );

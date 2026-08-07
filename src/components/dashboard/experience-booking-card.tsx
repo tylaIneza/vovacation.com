@@ -21,7 +21,7 @@ export function ExperienceBookingCard({ booking }: { booking: UserExperienceBook
   const canCancel = !isPast && (booking.status === "PENDING" || booking.status === "CONFIRMED");
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row">
+    <div className="flex flex-col gap-4 rounded-xl border border-border p-4 transition-shadow duration-200 hover:shadow-sm sm:flex-row">
       <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:w-40">
         {booking.experience.image ? (
           <Image
@@ -65,6 +65,11 @@ export function ExperienceBookingCard({ booking }: { booking: UserExperienceBook
           <div className="flex gap-2">
             <Button variant="outline" size="sm" asChild>
               <Link href={`/experiences/confirmation/${booking.id}`}>View invoice</Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <a href={`/api/experience-bookings/${booking.id}/invoice`} download>
+                Download PDF
+              </a>
             </Button>
             {canCancel ? <ExperienceCancelButton bookingId={booking.id} /> : null}
           </div>

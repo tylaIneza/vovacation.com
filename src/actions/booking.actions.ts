@@ -10,12 +10,23 @@ import {
   getRoomsAvailability,
   generateBookingNumber,
   cancelBooking,
+  confirmBookingPayment,
   assertRoomAvailableTx,
   RoomUnavailableError,
 } from "@/services/booking.service";
 import { lookupAndValidateCoupon } from "@/services/coupon.service";
+import { lookupAndValidateGiftCard, redeemGiftCardTx } from "@/services/gift-card.service";
+import { redeemLoyaltyPointsTx } from "@/services/loyalty.service";
 import { computeSubtotal, computeBookingPrice } from "@/lib/pricing";
 import { checkoutSchema, type CheckoutInput } from "@/features/booking/schemas";
+import { recordAuditLog } from "@/lib/audit-log";
+import { captureEvent } from "@/lib/analytics/posthog-server";
+
+/** Thrown inside the booking transaction when a loyalty redemption fails
+ * its re-validation (see redeemLoyaltyPointsTx) — caught outside the
+ * transaction the same way RoomUnavailableError already is, so the whole
+ * booking rolls back rather than being created with a rejected redemption. */
+class LoyaltyRedemptionFailedError extends Error {}
 
 export async function cancelBookingAction(bookingId: string) {
   const session = await auth();
@@ -55,6 +66,7 @@ export async function createBooking(input: CheckoutInput) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
   const data = parsed.data;
+  captureEvent(session.user.id, "checkout_started", { roomId: data.roomId, hasCoupon: Boolean(data.couponCode) });
 
   const room = await prisma.room.findUnique({
     where: { id: data.roomId },
@@ -87,14 +99,39 @@ export async function createBooking(input: CheckoutInput) {
       return { success: false as const, error: couponResult.error };
     }
     discountAmount = couponResult.discountAmount;
+    captureEvent(session.user.id, "coupon_applied", { code: data.couponCode, discountAmount });
   }
 
   const price = computeBookingPrice(pricePerNight, nights, discountAmount);
+  // The booking's recorded value — what cancellation refunds are computed
+  // as a percentage of (see cancelBooking). Gift cards and loyalty points
+  // are a payment method against this amount, not a change to it — same
+  // reasoning as why a coupon discount already lives inside `price`, not
+  // stacked separately.
   const totalAmount = price.grandTotal;
 
+  // Same "never trust the client's preview" rule as the coupon above. Both
+  // are capped sequentially so they can never combine to exceed the total —
+  // gift card first, loyalty points against whatever's left.
+  let giftCard: { id: string; code: string; balance: number } | null = null;
+  let giftCardApplied = 0;
+  if (data.giftCardCode) {
+    const giftCardResult = await lookupAndValidateGiftCard(data.giftCardCode, room.currency);
+    if (!giftCardResult.success) {
+      return { success: false as const, error: giftCardResult.error };
+    }
+    giftCard = giftCardResult.giftCard;
+    giftCardApplied = Math.round(Math.min(giftCard.balance, totalAmount) * 100) / 100;
+  }
+
+  const loyaltyPointsRequested = data.loyaltyPointsToRedeem ?? 0;
+
+  const origin = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+
   let booking;
+  let amountDue = 0;
   try {
-    booking = await prisma.$transaction(
+    const result = await prisma.$transaction(
       async (tx) => {
         // Re-check availability inside the transaction, not just before it —
         // the earlier getRoomAvailability() call above is only a fast UX
@@ -119,14 +156,33 @@ export async function createBooking(input: CheckoutInput) {
           },
         });
 
+        let remaining = totalAmount;
+        if (giftCard && giftCardApplied > 0) {
+          const applied = await redeemGiftCardTx(tx, giftCard.id, giftCardApplied, { bookingId: created.id });
+          remaining = Math.round((remaining - applied) * 100) / 100;
+        }
+
+        let loyaltyDiscount = 0;
+        if (loyaltyPointsRequested > 0 && remaining > 0) {
+          const loyaltyResult = await redeemLoyaltyPointsTx(tx, session.user.id, loyaltyPointsRequested, created.id);
+          if (!loyaltyResult.success) {
+            throw new LoyaltyRedemptionFailedError(loyaltyResult.error);
+          }
+          loyaltyDiscount = Math.min(loyaltyResult.dollarValue, remaining);
+          remaining = Math.round((remaining - loyaltyDiscount) * 100) / 100;
+        }
+
+        const due = Math.max(0, remaining);
+
         await tx.payment.create({
           data: {
             bookingId: created.id,
             userId: session.user.id,
-            amount: totalAmount,
+            amount: due,
             currency: room.currency,
-            provider: "stripe",
-            status: "PENDING",
+            provider: due > 0 ? "stripe" : "credit",
+            status: due > 0 ? "PENDING" : "SUCCESS",
+            paidAt: due > 0 ? undefined : new Date(),
           },
         });
 
@@ -141,18 +197,36 @@ export async function createBooking(input: CheckoutInput) {
           create: { userId: session.user.id, nationality: data.nationality },
         });
 
-        return created;
+        return { booking: created, due };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    booking = result.booking;
+    amountDue = result.due;
   } catch (error) {
-    if (error instanceof RoomUnavailableError) {
+    if (error instanceof RoomUnavailableError || error instanceof LoyaltyRedemptionFailedError) {
       return { success: false as const, error: error.message };
     }
     throw error;
   }
 
-  const origin = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  await recordAuditLog({
+    actorId: session.user.id,
+    action: "BOOKING_CREATED",
+    entityType: "Booking",
+    entityId: booking.id,
+    newValue: { totalAmount, amountDue, currency: room.currency, roomId: room.id, checkIn: data.checkIn, checkOut: data.checkOut },
+  });
+
+  if (amountDue <= 0) {
+    // Fully covered by gift card + loyalty credit — nothing for Stripe to
+    // charge, and no webhook will ever fire for this booking. Reuses the
+    // exact same confirm path a real Stripe payment goes through (status
+    // flip PENDING -> CONFIRMED, notification, confirmation email) instead
+    // of duplicating that logic here.
+    await confirmBookingPayment(booking.id, null);
+    return { success: true as const, url: `${origin}/booking/confirmation/${booking.id}`, bookingId: booking.id };
+  }
 
   try {
     // Itemized rather than one lump sum, so Stripe's own hosted checkout
@@ -160,15 +234,35 @@ export async function createBooking(input: CheckoutInput) {
     // checkout page — Stripe doesn't support a negative-amount line item
     // without creating one of its own native Coupon objects (a separate
     // concept from this app's own DB-driven Coupon model), so any discount
-    // is folded into the room line's amount instead; the description names
-    // the coupon and discount explicitly so nothing is hidden. These four
-    // lines always sum to exactly `totalAmount` — no rounding drift.
+    // is folded into these line amounts instead; the description names the
+    // coupon/credit explicitly so nothing is hidden.
     const currency = room.currency.toLowerCase();
     const roomLineAmount = Math.max(0, price.subtotal - price.discountAmount);
+
+    // Gift card + loyalty credit reduces what's actually charged beyond the
+    // coupon-adjusted price above — applied against the room line first,
+    // cascading into tax/fee lines if the credit is larger than the room
+    // line alone (e.g. a heavily-discounted room plus a large gift card).
+    // roomLineAmount + tax + serviceFee + cleaningFee always equals
+    // totalAmount by construction, so this is just totalAmount - amountDue —
+    // these four lines are guaranteed to sum to exactly `amountDue`.
+    const creditBeyondCoupon = Math.max(0, Math.round((totalAmount - amountDue) * 100) / 100);
+    let remainingCredit = creditBeyondCoupon;
+    function applyCredit(amount: number): number {
+      const taken = Math.min(amount, remainingCredit);
+      remainingCredit = Math.round((remainingCredit - taken) * 100) / 100;
+      return Math.round((amount - taken) * 100) / 100;
+    }
+    const finalRoomLine = applyCredit(roomLineAmount);
+    const finalTax = applyCredit(price.taxAmount);
+    const finalServiceFee = applyCredit(price.serviceFee);
+    const finalCleaningFee = applyCredit(price.cleaningFee);
+
+    const creditNote = creditBeyondCoupon > 0 ? ` — gift card/loyalty credit applied (-${creditBeyondCoupon.toFixed(2)})` : "";
     const roomDescription =
-      price.discountAmount > 0
+      (price.discountAmount > 0
         ? `${nights} night${nights === 1 ? "" : "s"}, booking ${booking.bookingNumber} — coupon ${data.couponCode} applied (-${price.discountAmount.toFixed(2)})`
-        : `${nights} night${nights === 1 ? "" : "s"}, booking ${booking.bookingNumber}`;
+        : `${nights} night${nights === 1 ? "" : "s"}, booking ${booking.bookingNumber}`) + creditNote;
 
     const checkoutSession = await stripe.checkout.sessions.create({
       mode: "payment",
@@ -178,21 +272,21 @@ export async function createBooking(input: CheckoutInput) {
           quantity: 1,
           price_data: {
             currency,
-            unit_amount: Math.round(roomLineAmount * 100),
+            unit_amount: Math.round(finalRoomLine * 100),
             product_data: { name: `${room.property.name} — ${room.name}`, description: roomDescription },
           },
         },
         {
           quantity: 1,
-          price_data: { currency, unit_amount: Math.round(price.taxAmount * 100), product_data: { name: "Taxes" } },
+          price_data: { currency, unit_amount: Math.round(finalTax * 100), product_data: { name: "Taxes" } },
         },
         {
           quantity: 1,
-          price_data: { currency, unit_amount: Math.round(price.serviceFee * 100), product_data: { name: "Service fee" } },
+          price_data: { currency, unit_amount: Math.round(finalServiceFee * 100), product_data: { name: "Service fee" } },
         },
         {
           quantity: 1,
-          price_data: { currency, unit_amount: Math.round(price.cleaningFee * 100), product_data: { name: "Cleaning fee" } },
+          price_data: { currency, unit_amount: Math.round(finalCleaningFee * 100), product_data: { name: "Cleaning fee" } },
         },
       ],
       metadata: { bookingId: booking.id },
@@ -208,6 +302,7 @@ export async function createBooking(input: CheckoutInput) {
     return { success: true as const, url: checkoutSession.url, bookingId: booking.id };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Payment setup failed";
+    captureEvent(session.user.id, "payment_failed", { bookingId: booking.id, stage: "checkout_session_create", message });
     return { success: false as const, error: message, bookingId: booking.id };
   }
 }

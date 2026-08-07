@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isPropertyWishlisted } from "@/services/wishlist.service";
+import { captureEvent } from "@/lib/analytics/posthog-server";
 
 /**
  * Called client-side by WishlistButton on mount rather than computed on the
@@ -29,10 +30,12 @@ export async function toggleWishlist(propertyId: string) {
   if (existing) {
     await prisma.wishlist.delete({ where: { id: existing.id } });
     revalidatePath("/dashboard/wishlist");
+    captureEvent(userId, "wishlist_removed", { propertyId });
     return { success: true as const, wishlisted: false };
   }
 
   await prisma.wishlist.create({ data: { userId, propertyId } });
   revalidatePath("/dashboard/wishlist");
+  captureEvent(userId, "wishlist_added", { propertyId });
   return { success: true as const, wishlisted: true };
 }

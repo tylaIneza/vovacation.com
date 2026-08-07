@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs";
 
 /**
  * Every source listed here is a real, checked dependency of this app, not a
@@ -39,6 +40,13 @@ const CSP = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Gzip/Brotli response compression — on by default, set explicitly so
+  // production configuration doesn't rely on an implicit default.
+  compress: true,
+  // Drops the `X-Powered-By: Next.js` response header — no functional
+  // effect, but a standard production-hardening step (avoids advertising
+  // the framework/version to anything fingerprinting responses).
+  poweredByHeader: false,
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },
@@ -96,4 +104,27 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * Wraps the config to enable source map upload (only actually uploads when
+ * SENTRY_AUTH_TOKEN/SENTRY_ORG/SENTRY_PROJECT are set — otherwise the
+ * plugin logs a notice and skips it, same graceful-degradation contract as
+ * everything else here) and tunnels client-side Sentry requests through
+ * this app's own /monitoring route rather than talking to Sentry's ingest
+ * domain directly. That keeps the CSP's connect-src at 'self' — no new
+ * third-party domain to add — and avoids ad-blockers dropping the request.
+ */
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: true,
+  tunnelRoute: "/monitoring",
+  // `disableLogger`/`automaticVercelMonitors` moved under `webpack` in the
+  // current Sentry SDK (top-level versions are deprecated but still work —
+  // moved to silence the build-time deprecation warning). Only affects the
+  // webpack build; this app doesn't build with Turbopack in production.
+  webpack: {
+    treeshake: { removeDebugLogging: true },
+    automaticVercelMonitors: false,
+  },
+});

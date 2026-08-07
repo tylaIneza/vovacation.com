@@ -41,6 +41,7 @@ export function Newsletter() {
             <Input
               type="email"
               required
+              aria-label={t.home.newsletter.placeholder}
               placeholder={t.home.newsletter.placeholder}
               value={email}
               onChange={(e) => setEmail(e.target.value)}

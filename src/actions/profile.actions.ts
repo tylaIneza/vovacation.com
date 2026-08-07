@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { validateImageBuffer } from "@/lib/image-validation";
+import { recordAuditLog } from "@/lib/audit-log";
 import {
   updateProfileSchema,
   changePasswordSchema,
@@ -23,6 +24,11 @@ export async function updateProfile(input: UpdateProfileInput) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
+  const before = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { firstName: true, lastName: true, phone: true },
+  });
+
   await prisma.user.update({
     where: { id: session.user.id },
     data: {
@@ -30,6 +36,15 @@ export async function updateProfile(input: UpdateProfileInput) {
       lastName: parsed.data.lastName,
       phone: parsed.data.phone || null,
     },
+  });
+
+  await recordAuditLog({
+    actorId: session.user.id,
+    action: "PROFILE_UPDATED",
+    entityType: "User",
+    entityId: session.user.id,
+    previousValue: before ?? undefined,
+    newValue: { firstName: parsed.data.firstName, lastName: parsed.data.lastName, phone: parsed.data.phone || null },
   });
 
   return { success: true as const };
@@ -54,11 +69,23 @@ export async function changePassword(input: ChangePasswordInput) {
 
   const isValid = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
   if (!isValid) {
+    await recordAuditLog({
+      actorId: user.id,
+      action: "PASSWORD_CHANGE",
+      entityType: "User",
+      entityId: user.id,
+      description: "Rejected — current password did not match",
+      result: "FAILURE",
+    });
     return { success: false as const, error: "Current password is incorrect" };
   }
 
   const passwordHash = await hashPassword(parsed.data.newPassword);
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+
+  // Never log the hash itself, before or after — this is intentionally a
+  // bare event with no previousValue/newValue.
+  await recordAuditLog({ actorId: user.id, action: "PASSWORD_CHANGE", entityType: "User", entityId: user.id });
 
   return { success: true as const };
 }
@@ -100,6 +127,13 @@ export async function uploadAvatar(formData: FormData) {
     await prisma.user.update({
       where: { id: session.user.id },
       data: { avatar: result.secure_url },
+    });
+
+    await recordAuditLog({
+      actorId: session.user.id,
+      action: "PROFILE_AVATAR_CHANGED",
+      entityType: "User",
+      entityId: session.user.id,
     });
 
     return { success: true as const, url: result.secure_url };

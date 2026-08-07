@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { Plus, Tag } from "lucide-react";
 import { getAdminDeals } from "@/services/admin/deal.service";
 import { getPropertyOptions } from "@/services/admin/property.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,8 +56,8 @@ export default async function AdminDealsPage() {
           <TableBody>
             {deals.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                  No deals yet.
+                <TableCell colSpan={6}>
+                  <EmptyState icon={Tag} title="No deals yet" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

@@ -15,6 +15,7 @@ export async function getAdminProperties(filters?: { status?: string; search?: s
     return await prisma.property.findMany({
       where,
       orderBy: { createdAt: "desc" },
+      take: 100,
       include: {
         city: { select: { name: true } },
         country: { select: { name: true } },

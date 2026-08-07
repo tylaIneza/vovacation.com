@@ -22,7 +22,7 @@ export function BookingCard({ booking }: { booking: UserBooking }) {
   const canReview = isPast && booking.status !== "CANCELLED" && !booking.review;
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row">
+    <div className="flex flex-col gap-4 rounded-xl border border-border p-4 transition-shadow duration-200 hover:shadow-sm sm:flex-row">
       <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:w-40">
         {booking.property.images[0] ? (
           <Image
@@ -67,12 +67,25 @@ export function BookingCard({ booking }: { booking: UserBooking }) {
             <Button variant="outline" size="sm" asChild>
               <Link href={`/booking/confirmation/${booking.id}`}>View invoice</Link>
             </Button>
+            <Button variant="outline" size="sm" asChild>
+              <a href={`/api/bookings/${booking.id}/invoice`} download>
+                Download PDF
+              </a>
+            </Button>
             {canReview ? (
               <Button size="sm" asChild>
                 <Link href={`/dashboard/reviews?bookingId=${booking.id}`}>Write a review</Link>
               </Button>
             ) : null}
-            {canCancel ? <CancelBookingButton bookingId={booking.id} /> : null}
+            {canCancel ? (
+              <CancelBookingButton
+                bookingId={booking.id}
+                cancellationTier={booking.property.cancellationTier}
+                amountCharged={booking.payment?.amount.toNumber() ?? booking.totalAmount.toNumber()}
+                currency={booking.currency}
+                checkInDate={booking.checkInDate}
+              />
+            ) : null}
           </div>
         </div>
       </div>

@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CalendarX, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatCurrency } from "@/utils/currency";
 
 interface Slot {
@@ -42,9 +44,11 @@ export function ExperienceBookingWidget({
 
   if (slots.length === 0) {
     return (
-      <div className="rounded-xl border border-border p-6 text-sm text-muted-foreground">
-        No upcoming availability right now. Check back soon.
-      </div>
+      <EmptyState
+        icon={CalendarX}
+        title="No upcoming availability"
+        description="Check back soon for new dates."
+      />
     );
   }
 
@@ -83,18 +87,22 @@ export function ExperienceBookingWidget({
             type="button"
             variant="outline"
             size="icon"
+            aria-label="Decrease participants"
+            disabled={participants <= 1}
             onClick={() => setParticipants((p) => Math.max(1, p - 1))}
           >
-            −
+            <Minus className="h-4 w-4" />
           </Button>
-          <span className="w-6 text-center">{participants}</span>
+          <span className="w-6 text-center tabular-nums">{participants}</span>
           <Button
             type="button"
             variant="outline"
             size="icon"
+            aria-label="Increase participants"
+            disabled={participants >= maxParticipants}
             onClick={() => setParticipants((p) => Math.min(maxParticipants, p + 1))}
           >
-            +
+            <Plus className="h-4 w-4" />
           </Button>
         </div>
       </div>

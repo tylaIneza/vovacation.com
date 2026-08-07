@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { blurDataURL } from "@/lib/image-placeholder";
 
 interface DestinationCardProps {
   title: string;
@@ -22,7 +23,7 @@ export function DestinationCard({
   return (
     <Link
       href={`/destinations/${slug}`}
-      className="group relative block h-56 overflow-hidden rounded-xl bg-muted"
+      className="group relative block h-56 overflow-hidden rounded-xl bg-muted shadow-sm outline-none transition-shadow duration-300 hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {image ? (
         <Image
@@ -33,6 +34,8 @@ export function DestinationCard({
           className="object-cover transition-transform duration-500 group-hover:scale-105"
           priority={priority}
           loading={priority ? undefined : "lazy"}
+          placeholder="blur"
+          blurDataURL={blurDataURL()}
         />
       ) : (
         <div className="h-full w-full bg-gradient-to-br from-primary-200 to-green-200" />

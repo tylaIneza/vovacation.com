@@ -27,6 +27,12 @@ const providers: Provider[] = [
       if (await isLoginLocked(parsed.data.email)) {
         console.error(`[auth] rejected: ${parsed.data.email} is temporarily locked out after repeated failures`);
         logger.warn("auth.login_failed", { reason: "locked_out" });
+        await recordAuditLog({
+          action: "FAILED_LOGIN",
+          entityType: "User",
+          description: `Login attempt for ${parsed.data.email} rejected — account temporarily locked out`,
+          result: "FAILURE",
+        });
         return null;
       }
 
@@ -76,6 +82,7 @@ const providers: Provider[] = [
           entityType: "User",
           entityId: user.id,
           description: `Failed login attempt for ${user.email}`,
+          result: "FAILURE",
         });
         return null;
       }
@@ -118,6 +125,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   providers,
   callbacks: {
+    // Credentials sign-in already rejects deleted/anonymized accounts
+    // (their passwordHash is nulled out on deletion — see
+    // requestAccountDeletion in privacy.actions.ts). OAuth providers don't
+    // go through that check at all, so without this a Google-linked
+    // account could keep signing in straight through a "deleted" account.
+    async signIn({ user }) {
+      if (!user.id) return true;
+      const existing = await prisma.user.findUnique({ where: { id: user.id }, select: { deletedAt: true } });
+      return !existing?.deletedAt;
+    },
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id;

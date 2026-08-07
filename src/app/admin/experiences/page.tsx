@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
+import { Compass, Plus } from "lucide-react";
 import { getAdminExperiences } from "@/services/admin/experience.service";
 import { getCountriesWithCities } from "@/services/admin/property.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,8 +59,8 @@ export default async function AdminExperiencesPage() {
           <TableBody>
             {experiences.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  No experiences yet.
+                <TableCell colSpan={8}>
+                  <EmptyState icon={Compass} title="No experiences yet" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Heart } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getUserWishlist } from "@/services/wishlist.service";
 import { WishlistCard } from "@/components/dashboard/wishlist-card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const metadata: Metadata = { title: "Wishlist", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -15,9 +17,12 @@ export default async function WishlistPage() {
 
   if (properties.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
-        No saved properties yet — tap the heart on any stay to save it here.
-      </div>
+      <EmptyState
+        icon={Heart}
+        title="No saved properties yet"
+        description="Tap the heart on any stay to save it here."
+        action={{ label: "Browse stays", href: "/search" }}
+      />
     );
   }
 

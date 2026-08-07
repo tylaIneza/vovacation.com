@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CalendarX } from "lucide-react";
 import { getAdminExperienceById } from "@/services/admin/experience.service";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ExperienceAvailabilityManager } from "@/features/admin/components/experience-availability-manager";
 
@@ -59,8 +60,8 @@ export default async function AdminExperienceDetailPage({ params }: { params: Pr
           <TableBody>
             {experience.availability.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                  No availability slots yet.
+                <TableCell colSpan={4}>
+                  <EmptyState icon={CalendarX} title="No availability slots yet" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

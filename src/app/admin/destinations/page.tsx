@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { getAdminDestinations } from "@/services/admin/destination.service";
 import { getCountriesWithCities } from "@/services/admin/property.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,8 +49,8 @@ export default async function AdminDestinationsPage() {
           <TableBody>
             {destinations.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                  No destinations yet.
+                <TableCell colSpan={4}>
+                  <EmptyState icon={MapPin} title="No destinations yet" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

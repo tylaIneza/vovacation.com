@@ -214,7 +214,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-float-bubble {
+  .animate-float-bubble,
+  .animate-fade-up {
     animation: none;
   }
 }

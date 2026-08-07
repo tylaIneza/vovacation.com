@@ -14,6 +14,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -97,7 +98,8 @@ export function CreateSuperAdminDialog({ trigger }: { trigger: React.ReactNode }
           </label>
 
           <DialogFooter>
-            <Button type="submit" disabled={submitting || !confirmed}>
+            <Button type="submit" className="gap-2" disabled={submitting || !confirmed}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {submitting ? "Creating…" : "Create Super Admin"}
             </Button>
           </DialogFooter>

@@ -24,6 +24,7 @@ export const registerSchema = z
     confirmPassword: z.string(),
     countryId: z.string().min(1, "Select your country"),
     phone: z.string().optional(),
+    referralCode: z.string().optional(),
     acceptTerms: z.literal(true, "You must accept the Terms of Service"),
     acceptPrivacy: z.literal(true, "You must accept the Privacy Policy"),
   })

@@ -8,6 +8,7 @@ import { recordAuditLog } from "@/lib/audit-log";
 import { EmailService } from "@/lib/email/email-service";
 import { logger } from "@/lib/logger";
 import { validateImageBuffer } from "@/lib/image-validation";
+import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 import {
   propertySchema,
   roomSchema,
@@ -189,6 +190,7 @@ export async function reviewProperty(propertyId: string, decision: ReviewDecisio
   revalidatePath("/admin/properties");
   revalidatePath(`/admin/properties/${propertyId}`);
   revalidatePath(`/hotel/${property.slug}`);
+  if (decision === "APPROVED") await invalidateCache(`${CACHE_KEYS.featuredProperties}:8`);
   return { success: true as const };
 }
 
@@ -206,6 +208,7 @@ export async function toggleFeatured(propertyId: string, featured: boolean) {
 
   revalidatePath("/admin/properties");
   revalidatePath("/"); // featured properties drive the homepage's FeaturedStays section
+  await invalidateCache(`${CACHE_KEYS.featuredProperties}:8`);
   return { success: true as const };
 }
 

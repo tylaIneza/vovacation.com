@@ -6,8 +6,9 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency } from "@/utils/currency";
+import { ConvertedPrice } from "@/components/layout/converted-price";
 import { reviewScoreLabel } from "@/utils/reviews";
+import { blurDataURL } from "@/lib/image-placeholder";
 import type { SearchResultProperty } from "@/services/search.service";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -25,7 +26,7 @@ export function PropertyResultCard(props: SearchResultProperty & { priority?: bo
   const images = property.images.length > 0 ? property.images : [null];
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row">
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 transition-all duration-200 hover:border-primary-200 hover:shadow-md sm:flex-row">
       <div className="relative h-56 w-full shrink-0 overflow-hidden rounded-lg bg-muted sm:h-auto sm:w-64">
         {images[imageIndex] ? (
           <Image
@@ -36,6 +37,8 @@ export function PropertyResultCard(props: SearchResultProperty & { priority?: bo
             className="object-cover"
             priority={priority}
             loading={priority ? undefined : "lazy"}
+            placeholder="blur"
+            blurDataURL={blurDataURL()}
           />
         ) : (
           <div className="h-full w-full bg-gradient-to-br from-green-200 to-gold-200" />
@@ -123,13 +126,13 @@ export function PropertyResultCard(props: SearchResultProperty & { priority?: bo
             )}
             {property.pricePerNight ? (
               <p className="text-lg font-semibold text-foreground">
-                {formatCurrency(property.pricePerNight.amount, property.pricePerNight.currency)}
+                <ConvertedPrice amount={property.pricePerNight.amount} currency={property.pricePerNight.currency} />
                 <span className="text-sm font-normal text-muted-foreground"> / night</span>
               </p>
             ) : null}
             {property.totalStayPrice ? (
               <p className="text-sm text-muted-foreground">
-                {formatCurrency(property.totalStayPrice.amount, property.totalStayPrice.currency)}
+                <ConvertedPrice amount={property.totalStayPrice.amount} currency={property.totalStayPrice.currency} />
                 {property.nights ? ` total for ${property.nights} night${property.nights === 1 ? "" : "s"}` : ""}
               </p>
             ) : null}

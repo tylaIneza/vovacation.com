@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
+import { Compass } from "lucide-react";
 import { getActiveExperiences } from "@/services/experience.service";
 import { getRegion, type DestinationRegion } from "@/utils/region";
 import { formatCurrency } from "@/utils/currency";
+import { EmptyState } from "@/components/ui/empty-state";
 import { canonicalAlternates } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
@@ -39,7 +41,12 @@ export default async function ExperiencesPage() {
       <p className="mt-1 text-sm text-muted-foreground">Bookable activities and tours around the world.</p>
 
       {experiences.length === 0 ? (
-        <p className="mt-10 text-center text-muted-foreground">No experiences available right now.</p>
+        <EmptyState
+          icon={Compass}
+          title="No experiences available right now"
+          description="Check back soon — new tours and activities are added regularly."
+          className="mt-10"
+        />
       ) : (
         <div className="mt-8 space-y-12">
           {groups.map((group) => (
@@ -50,7 +57,7 @@ export default async function ExperiencesPage() {
                   <Link
                     key={experience.id}
                     href={`/experiences/${experience.slug}`}
-                    className="group relative block h-56 overflow-hidden rounded-xl bg-muted"
+                    className="group relative block h-56 overflow-hidden rounded-xl bg-muted shadow-sm outline-none transition-shadow duration-300 hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     {experience.image ? (
                       <Image

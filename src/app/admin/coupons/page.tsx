@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { Percent, Plus } from "lucide-react";
 import { getAdminCoupons } from "@/services/admin/coupon.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,8 +46,8 @@ export default async function AdminCouponsPage() {
           <TableBody>
             {coupons.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                  No codes yet.
+                <TableCell colSpan={5}>
+                  <EmptyState icon={Percent} title="No codes yet" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

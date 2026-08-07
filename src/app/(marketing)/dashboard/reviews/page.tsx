@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Star } from "lucide-react";
+import { MessageSquare, Star } from "lucide-react";
 import { format } from "date-fns";
 import { auth } from "@/lib/auth";
 import { getUserReviews, getReviewableBookings } from "@/services/review.service";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Separator } from "@/components/ui/separator";
 import { WriteReviewDialog } from "@/features/review/components/write-review-dialog";
 import { EditReviewDialog } from "@/features/review/components/edit-review-dialog";
@@ -62,9 +63,12 @@ export default async function ReviewsPage({ searchParams }: ReviewsPageProps) {
       <section>
         <h2 className="font-display text-lg font-semibold">Your reviews</h2>
         {reviews.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
-            You haven&apos;t written any reviews yet.
-          </div>
+          <EmptyState
+            icon={MessageSquare}
+            title="No reviews yet"
+            description="Reviews you write after a stay will show up here."
+            className="mt-4"
+          />
         ) : (
           <div className="mt-4 space-y-4">
             {reviews.map((review) => (

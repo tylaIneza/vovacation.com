@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, User } from "lucide-react";
 import { useSession, signOut } from "next-auth/react";
 import { Logo } from "@/components/brand/logo";
@@ -17,11 +18,13 @@ import { LanguageSelector } from "./language-selector";
 import { CurrencySelector } from "./currency-selector";
 import { useScrolled } from "@/hooks/use-scrolled";
 import { useTranslations } from "@/hooks/use-translations";
+import { cn } from "@/lib/utils";
 
 export function Header() {
   const { data: session, status } = useSession();
   const scrolled = useScrolled();
   const t = useTranslations();
+  const pathname = usePathname();
 
   const navItems = [
     { label: t.nav.stays, href: "/" },
@@ -30,6 +33,8 @@ export function Header() {
     { label: t.nav.experiences, href: "/experiences" },
     { label: t.nav.about, href: "/about" },
   ];
+
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
     <header
@@ -52,7 +57,12 @@ export function Header() {
             <Link
               key={item.href}
               href={item.href}
-              className="font-display text-[15px] font-bold tracking-wide text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] transition-colors hover:text-white"
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className={cn(
+                "relative font-display text-[15px] font-bold tracking-wide text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] outline-none transition-colors hover:text-white focus-visible:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-700",
+                "after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-white after:transition-opacity",
+                isActive(item.href) ? "text-white after:opacity-100" : "after:opacity-0",
+              )}
             >
               {item.label}
             </Link>
@@ -109,7 +119,7 @@ export function Header() {
               <Button
                 variant="ghost"
                 asChild
-                className="font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] hover:bg-white/10 hover:text-white"
+                className="font-bold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] hover:bg-white/10 hover:text-white"
               >
                 <Link href="/login">{t.header.signIn}</Link>
               </Button>
@@ -137,7 +147,11 @@ export function Header() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="rounded-md px-3 py-3 text-sm font-semibold hover:bg-muted"
+                    aria-current={isActive(item.href) ? "page" : undefined}
+                    className={cn(
+                      "rounded-md px-3 py-3 text-sm font-semibold transition-colors hover:bg-muted",
+                      isActive(item.href) && "bg-primary-50 text-primary-700",
+                    )}
                   >
                     {item.label}
                   </Link>

@@ -138,7 +138,10 @@ export function AuthShell({ headline, subtitle, highlights, switchTo, children }
         </p>
       </div>
 
-      <div className="relative flex flex-col items-center justify-center overflow-y-auto px-4 py-8 sm:px-6 lg:h-screen">
+      <main
+        id="main-content"
+        className="relative flex flex-col items-center justify-center overflow-y-auto px-4 py-8 sm:px-6 lg:h-screen"
+      >
         <div
           aria-hidden
           className="pointer-events-none absolute top-16 right-8 hidden h-64 w-64 rounded-full bg-primary-200/40 blur-3xl lg:block"
@@ -178,7 +181,7 @@ export function AuthShell({ headline, subtitle, highlights, switchTo, children }
             {children}
           </motion.div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

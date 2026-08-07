@@ -16,6 +16,11 @@ import {
   Compass,
   BarChart3,
   ScrollText,
+  Banknote,
+  ArrowLeftRight,
+  ShieldAlert,
+  ShieldBan,
+  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -60,10 +65,25 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Payments",
+    items: [
+      { href: "/admin/refunds", label: "Refunds", icon: Banknote },
+      { href: "/admin/reconciliation", label: "Reconciliation", icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: "Trust & Safety",
+    items: [
+      { href: "/admin/fraud", label: "Fraud monitoring", icon: ShieldAlert },
+      { href: "/admin/rate-limits", label: "Rate limit activity", icon: ShieldBan },
+    ],
+  },
+  {
     label: "Insights",
     items: [
       { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
       { href: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText },
+      { href: "/admin/cache", label: "Cache metrics", icon: Database },
     ],
   },
 ];
@@ -78,7 +98,7 @@ export function AdminNav({
   const isSuperAdmin = session?.user?.role === "SUPER_ADMIN";
 
   return (
-    <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-4 lg:overflow-visible">
+    <nav aria-label="Admin navigation" className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-4 lg:overflow-visible">
       {NAV_GROUPS.map((group, groupIndex) => {
         const items = group.items.filter((item) => !item.superAdminOnly || isSuperAdmin);
         if (items.length === 0) return null;
@@ -96,8 +116,9 @@ export function AdminNav({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60",
                     active ? "bg-white/10 text-white" : "text-white/55 hover:bg-white/[0.06] hover:text-white",
                   )}
                 >

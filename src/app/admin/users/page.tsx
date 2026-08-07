@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { format } from "date-fns";
+import { Users } from "lucide-react";
 import { getAdminUsers } from "@/services/admin/user.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UserRowActions } from "@/components/admin/user-row-actions";
 
@@ -58,8 +60,8 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
           <TableBody>
             {users.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                  No users found.
+                <TableCell colSpan={6}>
+                  <EmptyState icon={Users} title="No users found" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

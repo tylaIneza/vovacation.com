@@ -1,6 +1,7 @@
 import type { Adapter, AdapterUser } from "@auth/core/adapters";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import type { PrismaClient, UserRole } from "@prisma/client";
+import { generateReferralCode } from "@/services/referral.service";
 
 // @auth/prisma-adapter assumes a canonical User { name, email, image,
 // emailVerified } shape. Our schema stores firstName/lastName/avatar
@@ -48,6 +49,7 @@ export function createPrismaAdapter(prisma: PrismaClient): Adapter {
           email: data.email,
           avatar: data.image ?? undefined,
           emailVerified: data.emailVerified ?? undefined,
+          referralCode: generateReferralCode(),
         },
       });
       return toAdapterUser(user);

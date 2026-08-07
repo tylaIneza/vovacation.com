@@ -6,18 +6,23 @@ export interface BookingCancellationProps {
   guestName: string;
   propertyName: string;
   bookingNumber: string;
-  refunded: boolean;
-  amount: number;
+  /** Whether a payment existed to refund at all — false only means "nothing
+   * was ever charged," not "nothing was refunded" (that's refundAmount). */
+  hadPayment: boolean;
+  refundAmount: number;
+  refundPercent: number;
   currency: string;
 }
 
 export function bookingCancellationEmail(props: BookingCancellationProps) {
-  const amount = formatCurrency(props.amount, props.currency);
+  const amount = formatCurrency(props.refundAmount, props.currency);
   const subject = `Booking cancelled — ${props.propertyName} (${props.bookingNumber})`;
 
-  const refundLine = props.refunded
-    ? `<p style="margin:0 0 16px;">A refund of <strong>${amount}</strong> has been issued to your original payment method. It may take a few business days to appear.</p>`
-    : `<p style="margin:0 0 16px;">No payment had been completed for this booking, so there's nothing to refund.</p>`;
+  const refundLine = !props.hadPayment
+    ? `<p style="margin:0 0 16px;">No payment had been completed for this booking, so there's nothing to refund.</p>`
+    : props.refundAmount <= 0
+      ? `<p style="margin:0 0 16px;">Based on this property's cancellation policy, this booking is not eligible for a refund at this point.</p>`
+      : `<p style="margin:0 0 16px;">A ${props.refundPercent < 100 ? `partial refund (${props.refundPercent}%) of ` : "refund of "}<strong>${amount}</strong> has been issued to your original payment method, per this property's cancellation policy. It may take a few business days to appear.</p>`;
 
   const bodyHtml = `
     <p style="margin:0 0 16px;">Hi ${props.guestName},</p>
@@ -31,9 +36,11 @@ export function bookingCancellationEmail(props: BookingCancellationProps) {
     ``,
     `Your booking at ${props.propertyName} (confirmation #${props.bookingNumber}) has been cancelled.`,
     ``,
-    props.refunded
-      ? `A refund of ${amount} has been issued to your original payment method. It may take a few business days to appear.`
-      : `No payment had been completed for this booking, so there's nothing to refund.`,
+    !props.hadPayment
+      ? `No payment had been completed for this booking, so there's nothing to refund.`
+      : props.refundAmount <= 0
+        ? `Based on this property's cancellation policy, this booking is not eligible for a refund at this point.`
+        : `A ${props.refundPercent < 100 ? `partial refund (${props.refundPercent}%) of ` : "refund of "}${amount} has been issued to your original payment method, per this property's cancellation policy. It may take a few business days to appear.`,
     ``,
     `If you didn't request this cancellation, please contact us right away.`,
     ``,

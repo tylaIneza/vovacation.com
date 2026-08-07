@@ -85,7 +85,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
         <h2 className="font-medium">Star rating</h2>
         <div className="mt-3 space-y-2">
           {STAR_OPTIONS.map((stars) => (
-            <label key={stars} className="flex items-center gap-2 text-sm">
+            <label key={stars} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-sm transition-colors hover:bg-muted">
               <Checkbox
                 checked={currentRating === String(stars)}
                 onCheckedChange={() =>
@@ -104,7 +104,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
         <h2 className="font-medium">Property type</h2>
         <div className="mt-3 space-y-2">
           {PROPERTY_TYPES.map((type) => (
-            <label key={type.value} className="flex items-center gap-2 text-sm">
+            <label key={type.value} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-sm transition-colors hover:bg-muted">
               <Checkbox
                 checked={currentTypes.includes(type.value)}
                 onCheckedChange={() => toggleListParam("type", type.value, currentTypes)}
@@ -121,7 +121,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
         <h2 className="font-medium">Amenities</h2>
         <div className="mt-3 space-y-2">
           {amenities.map((amenity) => (
-            <label key={amenity.id} className="flex items-center gap-2 text-sm">
+            <label key={amenity.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-sm transition-colors hover:bg-muted">
               <Checkbox
                 checked={currentAmenities.includes(amenity.name)}
                 onCheckedChange={() => toggleListParam("amenities", amenity.name, currentAmenities)}
@@ -137,7 +137,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
       <div>
         <h2 className="font-medium">Booking options</h2>
         <div className="mt-3 space-y-2">
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-sm transition-colors hover:bg-muted">
             <Checkbox
               checked={currentFreeCancellation}
               onCheckedChange={() =>
@@ -146,7 +146,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
             />
             Free cancellation
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-sm transition-colors hover:bg-muted">
             <Checkbox
               checked={currentPayLater}
               onCheckedChange={() => updateParams({ payLater: currentPayLater ? null : "1" })}
@@ -162,7 +162,7 @@ export function SearchFilters({ amenities, maxPrice = DEFAULT_MAX_PRICE }: Searc
         <h2 className="font-medium">Room features</h2>
         <div className="mt-3 space-y-2">
           {ROOM_FEATURES.map((feature) => (
-            <label key={feature.value} className="flex items-center gap-2 text-sm">
+            <label key={feature.value} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 text-sm transition-colors hover:bg-muted">
               <Checkbox
                 checked={currentRoomFeatures.includes(feature.value)}
                 onCheckedChange={() =>

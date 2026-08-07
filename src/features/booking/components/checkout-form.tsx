@@ -5,15 +5,18 @@ import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { createBooking } from "@/actions/booking.actions";
 import { applyCouponCode } from "@/actions/coupon.actions";
+import { applyGiftCardCode } from "@/actions/gift-card.actions";
 import { checkoutSchema, type CheckoutInput } from "@/features/booking/schemas";
 import { computeBookingPrice, computeSubtotal } from "@/lib/pricing";
+import { maxRedeemablePoints, pointsToDollars, LOYALTY_MIN_REDEEMABLE_POINTS } from "@/lib/loyalty";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateRange } from "@/utils/date";
 
@@ -27,6 +30,7 @@ interface CheckoutFormProps {
   childrenCount: number;
   guestName: string;
   guestEmail: string;
+  loyaltyBalance: number;
 }
 
 export function CheckoutForm({
@@ -39,20 +43,34 @@ export function CheckoutForm({
   childrenCount,
   guestName,
   guestEmail,
+  loyaltyBalance,
 }: CheckoutFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
+  const [giftCardInput, setGiftCardInput] = useState("");
+  const [applyingGiftCard, setApplyingGiftCard] = useState(false);
+  const [appliedGiftCard, setAppliedGiftCard] = useState<{ code: string; balance: number } | null>(null);
+  const [redeemPoints, setRedeemPoints] = useState(false);
 
   const subtotal = computeSubtotal(room.pricePerNight, nights);
   // Pure, server-mirrored math — purely for display. The actual charge is
   // always computed by createBooking() on the server, which never trusts
-  // this value; see the discount re-validation there.
+  // any of this; see the discount/credit re-validation there.
   const price = useMemo(
     () => computeBookingPrice(room.pricePerNight, nights, appliedCoupon?.discountAmount ?? 0),
     [room.pricePerNight, nights, appliedCoupon],
   );
+
+  const redeemablePoints = maxRedeemablePoints(loyaltyBalance);
+  const loyaltyPointsToRedeem = redeemPoints ? redeemablePoints : 0;
+
+  const afterCoupon = price.grandTotal;
+  const giftCardApplied = appliedGiftCard ? Math.min(appliedGiftCard.balance, afterCoupon) : 0;
+  const afterGiftCard = Math.round((afterCoupon - giftCardApplied) * 100) / 100;
+  const loyaltyDiscount = Math.min(pointsToDollars(loyaltyPointsToRedeem), afterGiftCard);
+  const finalTotal = Math.max(0, Math.round((afterGiftCard - loyaltyDiscount) * 100) / 100);
 
   const {
     register,
@@ -70,6 +88,8 @@ export function CheckoutForm({
       phone: "",
       nationality: "",
       couponCode: undefined,
+      giftCardCode: undefined,
+      loyaltyPointsToRedeem: 0,
     },
   });
 
@@ -93,6 +113,33 @@ export function CheckoutForm({
     setAppliedCoupon(null);
     setCouponInput("");
     setValue("couponCode", undefined);
+  }
+
+  async function handleApplyGiftCard() {
+    if (!giftCardInput.trim()) return;
+    setApplyingGiftCard(true);
+    const result = await applyGiftCardCode(giftCardInput.trim(), room.currency);
+    setApplyingGiftCard(false);
+
+    if (!result.success) {
+      toast.error(result.error);
+      return;
+    }
+
+    setAppliedGiftCard({ code: result.giftCard.code, balance: result.giftCard.balance });
+    setValue("giftCardCode", result.giftCard.code);
+    toast.success(`Gift card applied — ${formatCurrency(result.giftCard.balance, room.currency)} available`);
+  }
+
+  function handleRemoveGiftCard() {
+    setAppliedGiftCard(null);
+    setGiftCardInput("");
+    setValue("giftCardCode", undefined);
+  }
+
+  function handleToggleRedeemPoints(checked: boolean) {
+    setRedeemPoints(checked);
+    setValue("loyaltyPointsToRedeem", checked ? redeemablePoints : 0);
   }
 
   async function onSubmit(values: CheckoutInput) {
@@ -122,6 +169,8 @@ export function CheckoutForm({
         <input type="hidden" {...register("adults", { valueAsNumber: true })} />
         <input type="hidden" {...register("children", { valueAsNumber: true })} />
         <input type="hidden" {...register("couponCode")} />
+        <input type="hidden" {...register("giftCardCode")} />
+        <input type="hidden" {...register("loyaltyPointsToRedeem", { valueAsNumber: true })} />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -148,11 +197,18 @@ export function CheckoutForm({
 
         <Separator />
 
-        <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? "Redirecting to payment…" : `Pay ${formatCurrency(price.grandTotal, room.currency)}`}
+        <Button type="submit" size="lg" className="w-full gap-2" disabled={submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {submitting
+            ? "Redirecting to payment…"
+            : finalTotal <= 0
+              ? "Confirm booking"
+              : `Pay ${formatCurrency(finalTotal, room.currency)}`}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
-          You&apos;ll be redirected to Stripe to complete payment securely.
+          {finalTotal <= 0
+            ? "Fully covered by your gift card and loyalty credit — no payment needed."
+            : "You'll be redirected to Stripe to complete payment securely."}
         </p>
       </div>
 
@@ -211,15 +267,83 @@ export function CheckoutForm({
                 id="coupon"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  // This input lives inside the outer checkout <form> — an
+                  // unhandled Enter here would submit (and charge) the
+                  // whole booking instead of just applying the code.
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleApplyCoupon();
+                  }
+                }}
                 placeholder="Enter code"
                 className="uppercase"
               />
-              <Button type="button" variant="outline" disabled={applyingCoupon} onClick={handleApplyCoupon}>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                disabled={applyingCoupon}
+                onClick={handleApplyCoupon}
+              >
+                {applyingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {applyingCoupon ? "Checking…" : "Apply"}
               </Button>
             </div>
           )}
         </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="giftCard">Gift card code</Label>
+          {appliedGiftCard ? (
+            <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+              <span className="font-medium">
+                {appliedGiftCard.code} — {formatCurrency(appliedGiftCard.balance, room.currency)} available
+              </span>
+              <button
+                type="button"
+                onClick={handleRemoveGiftCard}
+                aria-label="Remove gift card"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input
+                id="giftCard"
+                value={giftCardInput}
+                onChange={(e) => setGiftCardInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleApplyGiftCard();
+                  }
+                }}
+                placeholder="GIFT-XXXX-XXXX"
+                className="uppercase"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                disabled={applyingGiftCard}
+                onClick={handleApplyGiftCard}
+              >
+                {applyingGiftCard ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {applyingGiftCard ? "Checking…" : "Apply"}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {loyaltyBalance >= LOYALTY_MIN_REDEEMABLE_POINTS ? (
+          <label className="flex items-center gap-2 rounded-md border border-border p-3 text-sm">
+            <Checkbox checked={redeemPoints} onCheckedChange={(v) => handleToggleRedeemPoints(v === true)} />
+            Use {redeemablePoints.toLocaleString()} points ({formatCurrency(pointsToDollars(redeemablePoints), room.currency)} credit)
+          </label>
+        ) : null}
 
         <Separator />
 
@@ -249,13 +373,25 @@ export function CheckoutForm({
               <dd>−{formatCurrency(price.discountAmount, room.currency)}</dd>
             </div>
           ) : null}
+          {giftCardApplied > 0 ? (
+            <div className="flex justify-between text-primary-600">
+              <dt>Gift card</dt>
+              <dd>−{formatCurrency(giftCardApplied, room.currency)}</dd>
+            </div>
+          ) : null}
+          {loyaltyDiscount > 0 ? (
+            <div className="flex justify-between text-primary-600">
+              <dt>Loyalty points</dt>
+              <dd>−{formatCurrency(loyaltyDiscount, room.currency)}</dd>
+            </div>
+          ) : null}
         </dl>
 
         <Separator />
 
         <div className="flex justify-between font-semibold">
           <span>Total</span>
-          <span>{formatCurrency(price.grandTotal, room.currency)}</span>
+          <span>{formatCurrency(finalTotal, room.currency)}</span>
         </div>
       </div>
     </form>

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Tag } from "lucide-react";
 import type { PublicDeal } from "@/services/deal.service";
 import type { DealCategory } from "@prisma/client";
+import { EmptyState } from "@/components/ui/empty-state";
 
 const TYPE_TO_CATEGORY: Record<string, DealCategory> = {
   weekend: "WEEKEND",
@@ -25,7 +26,7 @@ function DealCard({ deal }: { deal: PublicDeal }) {
   return (
     <Link
       href={`/deals/${deal.slug}`}
-      className={`group relative block h-52 overflow-hidden rounded-xl bg-gradient-to-br p-6 text-white ${gradient}`}
+      className={`group relative block h-52 overflow-hidden rounded-xl bg-gradient-to-br p-6 text-white shadow-sm outline-none transition-shadow duration-300 hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50 ${gradient}`}
       style={deal.image ? { backgroundImage: `url(${deal.image})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
     >
       <div className="absolute inset-0 bg-black/30" />
@@ -73,7 +74,13 @@ export function DealsGrid({ allDeals }: { allDeals: PublicDeal[] }) {
           ))}
         </div>
         {deals.length === 0 ? (
-          <p className="mt-10 text-center text-muted-foreground">No active deals in this category right now.</p>
+          <EmptyState
+            icon={Tag}
+            title="No active deals in this category"
+            description="Check back soon, or browse all deals instead."
+            action={{ label: "View all deals", href: "/deals" }}
+            className="mt-10"
+          />
         ) : null}
       </div>
     );
@@ -90,7 +97,13 @@ export function DealsGrid({ allDeals }: { allDeals: PublicDeal[] }) {
       <p className="mt-1 text-sm text-muted-foreground">Merchandised promotions across our properties.</p>
 
       {allDeals.length === 0 ? (
-        <p className="mt-10 text-center text-muted-foreground">No active deals right now — check back soon.</p>
+        <EmptyState
+          icon={Tag}
+          title="No active deals right now"
+          description="Check back soon, or browse all our stays instead."
+          action={{ label: "Browse stays", href: "/search" }}
+          className="mt-10"
+        />
       ) : (
         <div className="mt-8 space-y-12">
           {byCategory

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { getRoomForCheckout } from "@/services/booking.service";
 import { nightsBetween } from "@/utils/date";
 import { CheckoutForm } from "@/features/booking/components/checkout-form";
@@ -33,7 +34,10 @@ export default async function CheckoutPage({ searchParams }: CheckoutPageProps) 
     redirect("/");
   }
 
-  const room = await getRoomForCheckout(params.roomId);
+  const [room, user] = await Promise.all([
+    getRoomForCheckout(params.roomId),
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { loyaltyPointsBalance: true } }),
+  ]);
   if (!room) notFound();
 
   const checkIn = new Date(params.checkIn);
@@ -66,6 +70,7 @@ export default async function CheckoutPage({ searchParams }: CheckoutPageProps) 
           childrenCount={childrenCount}
           guestName={`${session.user.name ?? ""}`.trim()}
           guestEmail={session.user.email ?? ""}
+          loyaltyBalance={user?.loyaltyPointsBalance ?? 0}
         />
       </div>
     </div>

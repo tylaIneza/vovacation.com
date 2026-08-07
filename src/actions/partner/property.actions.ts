@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { CancellationPolicyTier } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
 import { requireHotelOwner, assertOwnsProperty, ForbiddenError } from "@/lib/authorization";
@@ -163,7 +164,13 @@ export async function updateMyProperty(propertyId: string, input: PropertyInput)
 
 export async function updateMyPropertyPolicies(
   propertyId: string,
-  input: { checkInTime?: string; checkOutTime?: string; cancellationPolicy?: string; paymentPolicy?: string },
+  input: {
+    checkInTime?: string;
+    checkOutTime?: string;
+    cancellationTier?: CancellationPolicyTier;
+    cancellationPolicy?: string;
+    paymentPolicy?: string;
+  },
 ) {
   const check = await requireEditableProperty(propertyId);
   if (!check.success) return check;
@@ -172,6 +179,7 @@ export async function updateMyPropertyPolicies(
     data: {
       checkInTime: input.checkInTime || null,
       checkOutTime: input.checkOutTime || null,
+      ...(input.cancellationTier ? { cancellationTier: input.cancellationTier } : {}),
       cancellationPolicy: input.cancellationPolicy || null,
       paymentPolicy: input.paymentPolicy || null,
     },

@@ -55,7 +55,7 @@ export async function SpecialOffers() {
               <AnimatedSection key={deal.id} delay={index * 0.05}>
                 <Link
                   href={`/deals/${deal.slug}`}
-                  className={`group relative block h-48 overflow-hidden rounded-xl bg-gradient-to-br p-6 text-white ${CATEGORY_GRADIENT[deal.category]}`}
+                  className={`group relative block h-48 overflow-hidden rounded-xl bg-gradient-to-br p-6 text-white shadow-sm outline-none transition-shadow duration-300 hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50 ${CATEGORY_GRADIENT[deal.category]}`}
                 >
                   {deal.discountPct ? (
                     <span className="inline-block rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold backdrop-blur-sm">
@@ -75,7 +75,7 @@ export async function SpecialOffers() {
               <AnimatedSection key={offer.id} delay={index * 0.05}>
                 <Link
                   href={offer.href}
-                  className={`group relative block h-48 overflow-hidden rounded-xl bg-gradient-to-br p-6 text-white ${offer.gradient}`}
+                  className={`group relative block h-48 overflow-hidden rounded-xl bg-gradient-to-br p-6 text-white shadow-sm outline-none transition-shadow duration-300 hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50 ${offer.gradient}`}
                 >
                   <p className="font-display text-xl font-semibold">
                     <T path={offer.titlePath} />

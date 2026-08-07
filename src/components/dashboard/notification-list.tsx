@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { Bell, BellDot } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { markNotificationRead, markAllNotificationsRead } from "@/actions/notification.actions";
 import { cn } from "@/lib/utils";
 import type { UserNotification } from "@/services/notification.service";
@@ -30,11 +31,7 @@ export function NotificationList({ notifications }: { notifications: UserNotific
   }
 
   if (notifications.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
-        You&apos;re all caught up — no notifications yet.
-      </div>
-    );
+    return <EmptyState icon={Bell} title="You're all caught up" description="No notifications yet." />;
   }
 
   return (

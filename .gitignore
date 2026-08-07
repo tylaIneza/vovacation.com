@@ -40,6 +40,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# database backups produced by scripts/backup/ (see docs/BackupRecovery.md)
+/backups/
+
 # Claude Code harness-internal state
 /.claude/
 

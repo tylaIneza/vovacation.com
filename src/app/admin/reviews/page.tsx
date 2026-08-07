@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { MessageSquare, Star } from "lucide-react";
 import { format } from "date-fns";
 import { getPendingReviews } from "@/services/admin/review.service";
 import { ReviewModerationActions } from "@/components/admin/review-moderation-actions";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const metadata: Metadata = { title: "Moderate reviews" };
 export const dynamic = "force-dynamic";
@@ -21,9 +22,7 @@ export default async function AdminReviewsPage() {
       </div>
 
       {reviews.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
-          No reviews waiting for moderation.
-        </div>
+        <EmptyState icon={MessageSquare} title="All caught up" description="No reviews waiting for moderation." />
       ) : (
         <div className="space-y-4">
           {reviews.map((review) => (

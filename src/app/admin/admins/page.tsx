@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, ShieldCheck } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getAdminAccounts } from "@/services/admin/admin-user.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,8 +66,8 @@ export default async function AdminAccountsPage() {
           <TableBody>
             {accounts.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                  No admin accounts found.
+                <TableCell colSpan={6}>
+                  <EmptyState icon={ShieldCheck} title="No admin accounts found" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

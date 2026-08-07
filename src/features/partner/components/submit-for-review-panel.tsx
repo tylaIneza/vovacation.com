@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { submitMyPropertyForReview } from "@/actions/partner/property.actions";
 
@@ -70,7 +70,12 @@ export function SubmitForReviewPanel({ propertyId, status, rejectionReason }: Su
         Once your details, photos, amenities, rooms, and availability are ready, submit this
         property for Super Admin review.
       </p>
-      <Button onClick={handleSubmit} disabled={submitting || !RESUBMITTABLE.includes(status)}>
+      <Button
+        onClick={handleSubmit}
+        disabled={submitting || !RESUBMITTABLE.includes(status)}
+        className="gap-2"
+      >
+        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         {submitting ? "Submitting…" : status === "DRAFT" ? "Submit for review" : "Resubmit for review"}
       </Button>
     </div>

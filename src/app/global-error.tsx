@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
+
 /**
  * Only catches errors thrown by the root layout itself (rare — the layout
  * has no data fetching, just fonts/providers) — every real page-level error
@@ -14,6 +17,10 @@ export default function GlobalError({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
+  useEffect(() => {
+    Sentry.captureException(error, { tags: { boundary: "global" } });
+  }, [error]);
+
   return (
     <html lang="en">
       <body>

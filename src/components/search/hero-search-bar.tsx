@@ -11,6 +11,7 @@ import { DestinationCombobox } from "./destination-combobox";
 import { DateRangeField } from "./date-range-field";
 import { GuestsPicker, type GuestCounts } from "./guests-picker";
 import { useTranslations } from "@/hooks/use-translations";
+import { posthog } from "@/lib/analytics/posthog-client";
 
 interface HeroSearchBarProps {
   destinations?: string[];
@@ -37,6 +38,7 @@ export function HeroSearchBar({ destinations }: HeroSearchBarProps) {
     params.set("children", String(guests.children));
     params.set("rooms", String(guests.rooms));
 
+    posthog.capture("search_performed", { destination, hasDates: Boolean(dateRange?.from), source: "hero" });
     router.push(`/search?${params.toString()}`);
   }
 

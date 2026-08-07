@@ -125,9 +125,14 @@ export async function getBookingsTrend(days = 14) {
     start.setDate(start.getDate() - (days - 1));
     start.setHours(0, 0, 0, 0);
 
+    // Bounded even though this is already date-scoped (default 14-day
+    // window) — a defensive cap consistent with Section 10's audit in
+    // docs/Operations.md, cheap insurance against this ever being called
+    // with a much larger `days` value.
     const bookings = await prisma.booking.findMany({
       where: { createdAt: { gte: start } },
       select: { createdAt: true },
+      take: 10000,
     });
 
     const buckets = new Map<string, number>();

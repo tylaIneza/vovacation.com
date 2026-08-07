@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 import { getAdminProperties } from "@/services/admin/property.service";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PropertyStatusBadge } from "@/components/admin/property-status-badge";
 import { PropertyRowActions } from "@/components/admin/property-row-actions";
@@ -80,8 +81,8 @@ export default async function AdminPropertiesPage({ searchParams }: PropertiesPa
           <TableBody>
             {properties.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  No properties found.
+                <TableCell colSpan={8}>
+                  <EmptyState icon={Building2} title="No properties found" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

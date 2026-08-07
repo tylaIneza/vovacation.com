@@ -85,7 +85,9 @@ works — see the Dockerfile.
 | `NEXTAUTH_URL` | Recommended | Defaults to `http://localhost:3000` if unset |
 | `STRIPE_SECRET_KEY` | Production only | Payments; `stripe.ts` lazy-throws only when actually used in dev |
 | `STRIPE_WEBHOOK_SECRET` | Production only | Webhook signature verification |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Production only | Client-side Stripe.js — saved payment method card entry |
 | `CLOUDINARY_CLOUD_NAME`/`_API_KEY`/`_API_SECRET` | Production only | Image uploads degrade to a clear "not configured" error without them |
+| `CRON_SECRET` | Production only | Bearer token for `/api/cron/booking-lifecycle` — see **Scheduled jobs** below |
 | `GOOGLE_CLIENT_ID`/`_SECRET` | Optional | Google sign-in is skipped entirely if unset |
 | `REDIS_URL` | Optional | Distributed login lockout + email retry queue; falls back to a per-process in-memory version otherwise |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Optional | Real email delivery — see **Email** below |
@@ -94,6 +96,44 @@ works — see the Dockerfile.
 Cloudinary/Stripe are intentionally *not* required outside production —
 confirmed against this project's own local `.env`, which runs with Stripe
 unset.
+
+## Scheduled jobs
+
+This app has no built-in job runner — `GET /api/cron/booking-lifecycle`
+(bearer-token protected with `CRON_SECRET`) needs something external to call
+it once a day: a system crontab entry, a CI scheduled workflow, or your
+platform's own cron feature. Each run:
+
+- Flips CONFIRMED bookings whose stay/experience date has passed to
+  COMPLETED (see `booking-lifecycle.service.ts`'s `completePastBookings`) —
+  the trigger point for loyalty points and referral rewards, which only
+  make sense once a stay has actually happened.
+- Emails guests whose check-in is tomorrow (`sendUpcomingBookingReminders`).
+- Emails guests who checked out 3 days ago and haven't reviewed yet
+  (`sendReviewReminders`).
+
+The two reminder functions match on an exact calendar-day window rather
+than a "reminder sent" flag (no schema field for that), so they're only
+idempotent if the cron runs at most once a day — that contract lives in
+whatever's scheduling the job, not in the route itself.
+
+`GET /api/cron/fraud-scan` (same `CRON_SECRET` bearer-token scheme) runs the
+rule-based fraud heuristics in `services/admin/fraud.service.ts` and writes
+any new `FraudFlag` rows — see **Fraud monitoring** below. Unlike the
+lifecycle job this one is idempotent by construction (each rule checks for
+an existing OPEN flag with the same reason before creating another), so
+running it more than once a day is harmless.
+
+## Fraud monitoring
+
+`/admin/fraud` — rule-based signals, not machine learning. Each rule in
+`services/admin/fraud.service.ts` is a plain, readable condition: 3+
+bookings by the same user within an hour, a high-value booking cancelled
+within 10 minutes of being made, or 5+ referred signups from the same
+referrer within a day. Flags land as `FraudFlag` rows for an admin to mark
+reviewed or dismiss — nothing here blocks a booking or account
+automatically. Runs daily via the cron route above, or on demand from the
+dashboard's "Run scan now" button.
 
 ## Email
 

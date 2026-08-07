@@ -10,10 +10,14 @@
  * separate cleanup). This is specifically for the named event categories
  * above.
  */
+import * as Sentry from "@sentry/nextjs";
+
 type LogLevel = "info" | "warn" | "error";
 type LogContext = Record<string, unknown>;
 
-const SECRET_KEY_PATTERN = /password|secret|token|authorization|api[_-]?key/i;
+/** Exported so sentry-scrub.ts's beforeSend reuses this exact definition
+ * instead of a second copy of "what looks like a secret". */
+export const SECRET_KEY_PATTERN = /password|secret|token|authorization|api[_-]?key/i;
 
 function redact(context: LogContext): LogContext {
   const safe: LogContext = {};
@@ -24,10 +28,20 @@ function redact(context: LogContext): LogContext {
 }
 
 function write(level: LogLevel, event: string, context: LogContext) {
-  const line = JSON.stringify({ level, event, time: new Date().toISOString(), ...redact(context) });
+  const redacted = redact(context);
+  const line = JSON.stringify({ level, event, time: new Date().toISOString(), ...redacted });
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
   else console.info(line);
+
+  // Fans every already-instrumented warn/error call site in the app
+  // (booking, payment, refund, auth, webhooks, Redis, Cloudinary — see the
+  // event names passed at each call site) out to Sentry, instead of
+  // hand-wiring Sentry into dozens of individual files. Sentry.captureMessage
+  // is a no-op when SENTRY_DSN isn't configured (see sentry.*.config.ts).
+  if (level === "error" || level === "warn") {
+    Sentry.captureMessage(event, { level: level === "error" ? "error" : "warning", extra: redacted });
+  }
 }
 
 export const logger = {

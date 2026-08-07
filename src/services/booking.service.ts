@@ -3,6 +3,9 @@ import { stripe } from "@/lib/stripe";
 import { Prisma } from "@prisma/client";
 import { EmailService } from "@/lib/email/email-service";
 import { logger } from "@/lib/logger";
+import { computeRefund } from "@/lib/cancellation-policy";
+import { recordAuditLog } from "@/lib/audit-log";
+import { captureEvent } from "@/lib/analytics/posthog-server";
 
 export async function getRoomForCheckout(roomId: string) {
   try {
@@ -192,6 +195,17 @@ export async function confirmBookingPayment(bookingId: string, transactionId: st
   ]);
 
   logger.info("booking.confirmed", { bookingId, bookingNumber: booking.bookingNumber, amount: booking.totalAmount.toNumber(), currency: booking.currency });
+  // Single choke point for "checkout completed" (see docs/Monitoring.md's
+  // Analytics section) — this function is the one place a booking actually
+  // transitions PENDING -> CONFIRMED, whether that came from the Stripe
+  // webhook, the credit-only path in createBooking, or the confirmation
+  // page's local-dev reconciliation fallback. Firing it here instead of at
+  // each of those call sites avoids double-counting/missing one.
+  captureEvent(booking.userId, "checkout_completed", {
+    bookingId,
+    amount: booking.totalAmount.toNumber(),
+    currency: booking.currency,
+  });
 
   const origin = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
   await EmailService.sendBookingConfirmation(booking.user.email, {
@@ -219,13 +233,14 @@ export async function getUserBookings(userId: string) {
           select: {
             name: true,
             slug: true,
+            cancellationTier: true,
             city: { select: { name: true } },
             country: { select: { name: true } },
             images: { orderBy: { order: "asc" }, take: 1 },
           },
         },
         room: { select: { name: true } },
-        payment: { select: { status: true } },
+        payment: { select: { status: true, amount: true } },
         review: { select: { id: true } },
       },
     });
@@ -250,7 +265,11 @@ export type UserBooking = Awaited<ReturnType<typeof getUserBookings>>["upcoming"
 export async function cancelBooking(bookingId: string, userId: string) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { payment: true, property: { select: { name: true } }, user: { select: { firstName: true, email: true } } },
+    include: {
+      payment: true,
+      property: { select: { name: true, cancellationTier: true } },
+      user: { select: { firstName: true, email: true } },
+    },
   });
   if (!booking || booking.userId !== userId) {
     return { success: false as const, error: "Booking not found" };
@@ -259,14 +278,35 @@ export async function cancelBooking(bookingId: string, userId: string) {
     return { success: false as const, error: "This booking can no longer be cancelled" };
   }
 
-  // Only a booking that was actually charged has money to return — refund it
-  // through Stripe first so the payment row is never marked REFUNDED without
-  // the guest actually receiving their money back. A booking whose payment
-  // never completed (still PENDING) just gets cancelled outright.
+  // Only a booking that was actually charged has money to return. The
+  // refund amount is never the full charge by default — it's whatever the
+  // property's cancellationTier says for how many days out this is (see
+  // cancellation-policy.ts, the single source of truth also used to show
+  // the guest this same number before they confirm). Based on
+  // payment.amount (what was actually charged), not booking.totalAmount
+  // (the nominal price) — those differ whenever a gift card or loyalty
+  // points covered part of the cost, and Stripe can't refund more than it
+  // actually collected.
   const wasPaid = booking.payment?.status === "SUCCESS";
-  if (wasPaid && booking.payment?.transactionId) {
+  const wasStripeCharge = booking.payment?.provider === "stripe";
+  const refund = computeRefund(
+    booking.property.cancellationTier,
+    booking.payment?.amount.toNumber() ?? booking.totalAmount.toNumber(),
+    booking.checkInDate,
+  );
+
+  // A booking fully covered by gift card/loyalty credit (provider
+  // "credit") has no Stripe charge to refund — cancelling it just releases
+  // the room; the credit itself isn't restored to the guest's balance in
+  // this version (a documented limitation, not an oversight).
+  let stripeRefundId: string | undefined;
+  if (wasPaid && wasStripeCharge && refund.refundAmount > 0 && booking.payment?.transactionId) {
     try {
-      await stripe.refunds.create({ payment_intent: booking.payment.transactionId });
+      const stripeRefund = await stripe.refunds.create({
+        payment_intent: booking.payment.transactionId,
+        amount: Math.round(refund.refundAmount * 100),
+      });
+      stripeRefundId = stripeRefund.id;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Refund failed";
       logger.error("refund.failed", { bookingId, bookingNumber: booking.bookingNumber, error: message });
@@ -274,26 +314,51 @@ export async function cancelBooking(bookingId: string, userId: string) {
     }
   }
 
+  const didRefund = wasPaid && wasStripeCharge && refund.refundAmount > 0;
+
   await prisma.$transaction([
     prisma.booking.update({ where: { id: bookingId }, data: { status: "CANCELLED" } }),
-    ...(wasPaid
-      ? [prisma.payment.updateMany({ where: { bookingId }, data: { status: "REFUNDED" as const } })]
+    ...(didRefund
+      ? [
+          prisma.payment.updateMany({ where: { bookingId }, data: { status: "REFUNDED" as const } }),
+          prisma.refund.create({
+            data: {
+              paymentId: booking.payment!.id,
+              amount: refund.refundAmount,
+              reason: `Guest cancellation — ${refund.refundPercent}% per ${booking.property.cancellationTier} policy`,
+              stripeRefundId,
+              status: "PROCESSED",
+            },
+          }),
+        ]
       : []),
   ]);
 
-  logger.info(wasPaid ? "refund.issued" : "booking.cancelled", {
+  logger.info(didRefund ? "refund.issued" : "booking.cancelled", {
     bookingId,
     bookingNumber: booking.bookingNumber,
-    amount: booking.totalAmount.toNumber(),
+    refundAmount: refund.refundAmount,
+    refundPercent: refund.refundPercent,
     currency: booking.currency,
+  });
+
+  await recordAuditLog({
+    actorId: userId,
+    action: didRefund ? "BOOKING_CANCELLED_WITH_REFUND" : "BOOKING_CANCELLED",
+    entityType: "Booking",
+    entityId: bookingId,
+    newValue: didRefund
+      ? { refundAmount: refund.refundAmount, refundPercent: refund.refundPercent, currency: booking.currency }
+      : undefined,
   });
 
   await EmailService.sendBookingCancellation(booking.user.email, {
     guestName: booking.user.firstName,
     propertyName: booking.property.name,
     bookingNumber: booking.bookingNumber,
-    refunded: wasPaid,
-    amount: booking.totalAmount.toNumber(),
+    hadPayment: wasPaid,
+    refundAmount: refund.refundAmount,
+    refundPercent: refund.refundPercent,
     currency: booking.currency,
   });
 

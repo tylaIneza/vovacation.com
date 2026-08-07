@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/authorization";
 import { recordAuditLog } from "@/lib/audit-log";
 import { dealSchema, type DealInput } from "@/features/admin/schemas-content";
+import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 
 function firstError(error: unknown, fallback: string) {
   if (error && typeof error === "object" && "issues" in error) {
@@ -50,6 +51,11 @@ export async function createDeal(input: DealInput) {
   revalidatePath("/deals");
   revalidatePath(`/deals/${deal.slug}`);
   revalidatePath("/"); // featured deals drive the homepage's SpecialOffers section
+  await Promise.all([
+    invalidateCache(`${CACHE_KEYS.activeDeals}:all`),
+    invalidateCache(`${CACHE_KEYS.activeDeals}:${deal.category}`),
+    invalidateCache(`${CACHE_KEYS.featuredDeals}:3`),
+  ]);
   return { success: true as const };
 }
 
@@ -90,6 +96,11 @@ export async function updateDeal(id: string, input: DealInput) {
   revalidatePath("/deals");
   revalidatePath(`/deals/${deal.slug}`);
   revalidatePath("/"); // featured deals drive the homepage's SpecialOffers section
+  await Promise.all([
+    invalidateCache(`${CACHE_KEYS.activeDeals}:all`),
+    invalidateCache(`${CACHE_KEYS.activeDeals}:${deal.category}`),
+    invalidateCache(`${CACHE_KEYS.featuredDeals}:3`),
+  ]);
   return { success: true as const };
 }
 
@@ -109,5 +120,10 @@ export async function deleteDeal(id: string) {
   revalidatePath("/deals");
   revalidatePath(`/deals/${deal.slug}`);
   revalidatePath("/"); // featured deals drive the homepage's SpecialOffers section
+  await Promise.all([
+    invalidateCache(`${CACHE_KEYS.activeDeals}:all`),
+    invalidateCache(`${CACHE_KEYS.activeDeals}:${deal.category}`),
+    invalidateCache(`${CACHE_KEYS.featuredDeals}:3`),
+  ]);
   return { success: true as const };
 }

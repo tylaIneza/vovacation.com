@@ -13,6 +13,16 @@ if (!process.env.DATABASE_URL) {
 const adapter = new PrismaMariaDb(process.env.DATABASE_URL);
 const prisma = new PrismaClient({ adapter });
 
+// Mirrors generateReferralCode() in src/services/referral.service.ts —
+// duplicated rather than imported so this script stays runnable standalone
+// without depending on the app's path aliases resolving outside Next.js.
+const REFERRAL_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function generateReferralCode(): string {
+  let code = "";
+  for (let i = 0; i < 8; i++) code += REFERRAL_CODE_ALPHABET[Math.floor(Math.random() * REFERRAL_CODE_ALPHABET.length)];
+  return `VOVA${code}`;
+}
+
 // Verified to actually exist in Cloudinary's public "demo" account — the
 // account's asset list isn't documented, so each of these was individually
 // checked with a HEAD request rather than assumed.
@@ -247,6 +257,7 @@ async function ensureSuperAdmin() {
         passwordHash,
         role: "SUPER_ADMIN",
         emailVerified: new Date(),
+        referralCode: generateReferralCode(),
       },
     });
     console.info(`Bootstrapped Super Admin from SUPER_ADMIN_EMAIL: ${superAdmin.email}`);
@@ -267,6 +278,7 @@ async function ensureSuperAdmin() {
       passwordHash: adminPasswordHash,
       role: "SUPER_ADMIN",
       emailVerified: new Date(),
+      referralCode: generateReferralCode(),
     },
   });
 }
@@ -302,6 +314,7 @@ async function main() {
       passwordHash: demoPasswordHash,
       role: "CUSTOMER",
       emailVerified: new Date(),
+      referralCode: generateReferralCode(),
       profile: {
         create: { nationality: "Rwandan", preferredLanguage: "en", preferredCurrency: "USD" },
       },

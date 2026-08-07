@@ -5,6 +5,7 @@ export async function getPendingReviews() {
     return await prisma.review.findMany({
       where: { status: "PENDING" },
       orderBy: { createdAt: "asc" },
+      take: 100,
       include: {
         user: { select: { firstName: true, lastName: true, email: true } },
         property: { select: { name: true, slug: true } },

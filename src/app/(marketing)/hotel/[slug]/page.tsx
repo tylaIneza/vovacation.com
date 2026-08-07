@@ -3,8 +3,12 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Star } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
 import { getPropertyBySlug, getSimilarProperties, type PropertyDetail } from "@/services/property.service";
 import { getPropertyReviewDetail } from "@/services/review.service";
+import { getOwnerBadgeStats } from "@/services/partner/property.service";
+import { PARTNER_BADGE_DEFINITIONS } from "@/lib/badges";
+import { format } from "date-fns";
 import { PropertyGallery } from "@/components/property/property-gallery";
 import { AmenitiesGrid } from "@/components/property/amenities-grid";
 import { RoomSelector } from "@/components/property/room-selector";
@@ -81,7 +85,10 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
   const property = await getPropertyBySlug(slug);
   if (!property) notFound();
 
-  const reviewDetail = await getPropertyReviewDetail(property.id);
+  const [reviewDetail, ownerBadges] = await Promise.all([
+    getPropertyReviewDetail(property.id),
+    getOwnerBadgeStats(property.ownerId),
+  ]);
 
   const roomPrices = property.rooms.map((room) => room.pricePerNight.toNumber());
   const lowestPrice = roomPrices.length > 0 ? Math.min(...roomPrices) : undefined;
@@ -235,11 +242,42 @@ export default async function PropertyPage({ params }: PropertyPageProps) {
         </div>
 
         <aside className="hidden lg:block">
-          <div className="sticky top-24 rounded-xl border border-border bg-card p-4">
-            <p className="text-sm font-medium">Have a question?</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {property.phone ?? property.email ?? "Contact details available after booking."}
-            </p>
+          <div className="sticky top-24 space-y-4">
+            <div className="rounded-xl border border-border bg-card p-4">
+              <p className="text-sm font-medium">Hosted by {property.owner.firstName}</p>
+              <div className="mt-2 flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-100 text-sm font-semibold text-primary-700">
+                  {property.owner.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={property.owner.avatar} alt={property.owner.firstName} className="h-full w-full object-cover" />
+                  ) : (
+                    property.owner.firstName.charAt(0)
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm font-medium">
+                    {property.owner.firstName} {property.owner.lastName.charAt(0)}.
+                  </p>
+                  <p className="text-xs text-muted-foreground">Hosting since {format(property.owner.createdAt, "yyyy")}</p>
+                </div>
+              </div>
+              {ownerBadges.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {ownerBadges.map((badgeId) => (
+                    <Badge key={badgeId} title={PARTNER_BADGE_DEFINITIONS[badgeId].description}>
+                      {PARTNER_BADGE_DEFINITIONS[badgeId].label}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-4">
+              <p className="text-sm font-medium">Have a question?</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {property.phone ?? property.email ?? "Contact details available after booking."}
+              </p>
+            </div>
           </div>
         </aside>
       </div>

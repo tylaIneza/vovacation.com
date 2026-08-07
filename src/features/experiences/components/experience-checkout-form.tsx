@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -101,7 +102,8 @@ export function ExperienceCheckoutForm({
 
         <Separator />
 
-        <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+        <Button type="submit" size="lg" className="w-full gap-2" disabled={submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {submitting ? "Redirecting to payment…" : `Pay ${formatCurrency(total, experience.currency)}`}
         </Button>
         <p className="text-center text-xs text-muted-foreground">

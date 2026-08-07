@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { DealCategory } from "@prisma/client";
+import { cached, CACHE_KEYS, CACHE_TTL_SECONDS } from "@/lib/cache";
 
 const dealInclude = {
   property: {
@@ -12,6 +13,12 @@ const dealInclude = {
 } as const;
 
 export async function getActiveDeals(category?: DealCategory) {
+  return cached(`${CACHE_KEYS.activeDeals}:${category ?? "all"}`, CACHE_TTL_SECONDS.medium, () =>
+    getActiveDealsUncached(category),
+  );
+}
+
+async function getActiveDealsUncached(category?: DealCategory) {
   try {
     return await prisma.deal.findMany({
       where: {
@@ -28,6 +35,12 @@ export async function getActiveDeals(category?: DealCategory) {
 }
 
 export async function getFeaturedDeals(limit = 3) {
+  return cached(`${CACHE_KEYS.featuredDeals}:${limit}`, CACHE_TTL_SECONDS.medium, () =>
+    getFeaturedDealsUncached(limit),
+  );
+}
+
+async function getFeaturedDealsUncached(limit: number) {
   try {
     return await prisma.deal.findMany({
       where: { active: true, featured: true, property: { deletedAt: null, status: "APPROVED" } },

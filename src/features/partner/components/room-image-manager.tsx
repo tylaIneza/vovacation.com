@@ -67,7 +67,7 @@ export function RoomImageManager({
             type="button"
             onClick={() => handleDelete(image.id)}
             aria-label="Delete image"
-            className="absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:bg-black/40 group-hover:opacity-100"
+            className="absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition-opacity group-hover:bg-black/40 group-hover:opacity-100 group-focus-within:bg-black/40 group-focus-within:opacity-100"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>

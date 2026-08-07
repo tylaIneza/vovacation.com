@@ -8,6 +8,7 @@ import { getBookingForConfirmation, confirmBookingPayment } from "@/services/boo
 import { formatCurrency } from "@/utils/currency";
 import { formatDateRange, nightsBetween } from "@/utils/date";
 import { PrintButton } from "@/components/booking/print-button";
+import { DownloadInvoiceButton } from "@/components/booking/download-invoice-button";
 
 export const metadata: Metadata = { title: "Booking confirmation", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -74,7 +75,10 @@ export default async function ConfirmationPage({ params, searchParams }: Confirm
             <p className="text-sm text-muted-foreground">Booking number</p>
             <p className="font-display text-lg font-semibold">{booking.bookingNumber}</p>
           </div>
-          <PrintButton />
+          <div className="flex gap-2">
+            <PrintButton />
+            <DownloadInvoiceButton href={`/api/bookings/${booking.id}/invoice`} />
+          </div>
         </div>
 
         <div className="mt-6 space-y-2 text-sm">

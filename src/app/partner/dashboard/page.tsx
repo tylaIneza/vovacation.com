@@ -8,19 +8,25 @@ import {
   CheckCircle2,
   FileEdit,
   TrendingUp,
+  DollarSign,
 } from "lucide-react";
 import { auth } from "@/lib/auth";
 import {
   getMyPropertyStats,
   getPropertiesNeedingAttention,
   getMyBookingsTrend,
+  getOwnerBadgeStats,
 } from "@/services/partner/property.service";
+import { getMyRevenueSummary } from "@/services/partner/analytics.service";
 import { StatCard } from "@/components/admin/stat-card";
 import { MonthlyBarChart } from "@/components/admin/charts/monthly-bar-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/utils/currency";
 import { formatDateRange } from "@/utils/date";
+import { PARTNER_BADGE_DEFINITIONS } from "@/lib/badges";
 import type { PropertyStatus, BookingStatus } from "@prisma/client";
 
 export const metadata: Metadata = { title: "Partner overview" };
@@ -48,10 +54,12 @@ const BOOKING_BADGE: Record<BookingStatus, "default" | "secondary" | "destructiv
 export default async function PartnerOverviewPage() {
   const session = await auth();
   const ownerId = session!.user.id;
-  const [stats, needsAttention, trend] = await Promise.all([
+  const [stats, needsAttention, trend, badges, revenueSummary] = await Promise.all([
     getMyPropertyStats(ownerId),
     getPropertiesNeedingAttention(ownerId),
     getMyBookingsTrend(ownerId, 14),
+    getOwnerBadgeStats(ownerId),
+    getMyRevenueSummary(ownerId),
   ]);
 
   const firstName = session?.user?.name?.split(" ")[0];
@@ -60,9 +68,16 @@ export default async function PartnerOverviewPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold">
-            {firstName ? `Welcome back, ${firstName}` : "Overview"}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-bold">
+              {firstName ? `Welcome back, ${firstName}` : "Overview"}
+            </h1>
+            {badges.map((badgeId) => (
+              <Badge key={badgeId} title={PARTNER_BADGE_DEFINITIONS[badgeId].description}>
+                {PARTNER_BADGE_DEFINITIONS[badgeId].label}
+              </Badge>
+            ))}
+          </div>
           <p className="text-sm text-muted-foreground">Your properties and bookings.</p>
         </div>
         <Button asChild>
@@ -71,6 +86,13 @@ export default async function PartnerOverviewPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <StatCard
+          label="Revenue"
+          value={formatCurrency(revenueSummary.totalRevenue)}
+          icon={DollarSign}
+          hint="Last 6 months, gross"
+          tone="primary"
+        />
         <StatCard label="Properties" value={stats.totalProperties.toLocaleString()} icon={Building2} tone="primary" />
         <StatCard label="Live" value={stats.liveProperties.toLocaleString()} icon={CheckCircle2} tone="secondary" />
         <StatCard label="Drafts" value={stats.draftProperties.toLocaleString()} icon={FileEdit} tone="primary" />
@@ -142,9 +164,7 @@ export default async function PartnerOverviewPage() {
           </CardHeader>
           <CardContent>
             {stats.recentBookings.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-                No bookings yet.
-              </div>
+              <EmptyState icon={CalendarCheck} title="No bookings yet" className="py-8" />
             ) : (
               <div className="space-y-2">
                 {stats.recentBookings.map((booking) => (

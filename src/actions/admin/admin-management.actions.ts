@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { requireSuperAdmin, assertNotLastSuperAdmin, ForbiddenError } from "@/lib/authorization";
 import { recordAuditLog } from "@/lib/audit-log";
+import { generateReferralCode } from "@/services/referral.service";
 import {
   createAdminSchema,
   createSuperAdminSchema,
@@ -38,6 +39,7 @@ export async function createAdmin(input: CreateAdminInput) {
       passwordHash,
       role: "ADMIN",
       emailVerified: new Date(),
+      referralCode: generateReferralCode(),
     },
   });
 
@@ -80,6 +82,7 @@ export async function createSuperAdmin(input: CreateSuperAdminInput) {
       passwordHash,
       role: "SUPER_ADMIN",
       emailVerified: new Date(),
+      referralCode: generateReferralCode(),
     },
   });
 

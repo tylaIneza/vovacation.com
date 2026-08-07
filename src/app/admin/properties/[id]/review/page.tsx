@@ -12,6 +12,7 @@ import { ReviewGallery } from "@/features/admin/components/review/review-gallery
 import { ReviewRoomCard } from "@/features/admin/components/review/review-room-card";
 import { ReviewDecisionPanel } from "@/features/admin/components/review/review-decision-panel";
 import { formatCurrency } from "@/utils/currency";
+import { CANCELLATION_POLICIES } from "@/lib/cancellation-policy";
 
 export const metadata: Metadata = { title: "Property review" };
 export const dynamic = "force-dynamic";
@@ -237,7 +238,11 @@ export default async function PropertyReviewPage({ params }: ReviewPageProps) {
           </dl>
           <div className="mt-4 space-y-3">
             <div>
-              <p className="text-xs text-muted-foreground">Cancellation policy</p>
+              <p className="text-xs text-muted-foreground">Cancellation tier</p>
+              <p className="mt-1 text-sm">{CANCELLATION_POLICIES[property.cancellationTier].label} — {CANCELLATION_POLICIES[property.cancellationTier].description}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Additional cancellation notes</p>
               <p className="mt-1 whitespace-pre-wrap text-sm">{property.cancellationPolicy || "Not specified"}</p>
             </div>
             <div>

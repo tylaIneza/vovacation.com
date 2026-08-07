@@ -113,7 +113,7 @@ export function PropertyRowActions({
       {decisions.length > 0 ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" disabled={isPending}>
+            <Button variant="ghost" size="icon" disabled={isPending} aria-label="More actions">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>

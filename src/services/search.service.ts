@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getPropertyRatings } from "@/services/review.service";
+import { logger } from "@/lib/logger";
 import type { SearchFilters } from "@/types/search";
 
 const PAGE_SIZE = 12;
@@ -38,7 +39,7 @@ function buildPropertyWhere(filters: SearchFilters): { where: Prisma.PropertyWhe
   // separately (also covers a bare city or country name with no comma).
   const destinationParts = filters.destination
     ?.split(",")
-    .map((part) => part.trim())
+    .map((part) => part.trim().replace(/\s+/g, " "))
     .filter(Boolean);
 
   if (destinationParts && destinationParts.length > 0) {
@@ -184,6 +185,18 @@ export async function searchProperties(filters: SearchFilters) {
         : null;
 
     const total = await prisma.property.count({ where });
+
+    // Search analytics: one structured log line per search (not a DB
+    // table — see docs/Operations.md's Search section for why). Zero
+    // results is flagged explicitly since that's the one signal worth
+    // watching for ("people are searching for a destination this
+    // marketplace doesn't have inventory in yet").
+    logger.info("search.performed", {
+      destination: filters.destination ?? null,
+      sort: filters.sort,
+      resultCount: total,
+      zeroResults: total === 0,
+    });
 
     const include = {
       city: { select: { name: true } as const },

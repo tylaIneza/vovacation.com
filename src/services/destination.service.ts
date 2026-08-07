@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { publiclyBookableFilter } from "@/lib/property-visibility";
+import { cached, CACHE_KEYS, CACHE_TTL_SECONDS } from "@/lib/cache";
 
 /**
  * Tagged "destinations" rather than revalidated by path: this same data
@@ -119,6 +120,12 @@ export type DestinationDetail = NonNullable<Awaited<ReturnType<typeof getDestina
  * actually has a publicly bookable property, straight from Property/City.
  */
 export async function getSearchableDestinations(limit = 50) {
+  return cached(`${CACHE_KEYS.searchableDestinations}:${limit}`, CACHE_TTL_SECONDS.short, () =>
+    getSearchableDestinationsUncached(limit),
+  );
+}
+
+async function getSearchableDestinationsUncached(limit: number) {
   try {
     const properties = await prisma.property.findMany({
       where: { status: "APPROVED", deletedAt: null, ...publiclyBookableFilter() },

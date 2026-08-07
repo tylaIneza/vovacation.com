@@ -3,8 +3,9 @@ import Link from "next/link";
 import { Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency } from "@/utils/currency";
+import { ConvertedPrice } from "@/components/layout/converted-price";
 import { reviewScoreLabel } from "@/utils/reviews";
+import { blurDataURL } from "@/lib/image-placeholder";
 
 const TYPE_LABEL: Record<string, string> = {
   HOTEL: "Hotel",
@@ -43,8 +44,11 @@ export function PropertyCard({
 }: PropertyCardProps) {
   return (
     <div className="group flex h-full flex-col">
-      <Link href={`/hotel/${slug}`} className="block">
-        <div className="relative h-52 overflow-hidden rounded-xl bg-muted">
+      <Link
+        href={`/hotel/${slug}`}
+        className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <div className="relative h-52 overflow-hidden rounded-xl bg-muted shadow-sm transition-shadow duration-300 group-hover:shadow-lg">
           {coverImage ? (
             <Image
               src={coverImage}
@@ -54,6 +58,8 @@ export function PropertyCard({
               className="object-cover transition-transform duration-500 group-hover:scale-105"
               priority={priority}
               loading={priority ? undefined : "lazy"}
+              placeholder="blur"
+              blurDataURL={blurDataURL()}
             />
           ) : (
             <div className="h-full w-full bg-gradient-to-br from-green-200 to-gold-200" />
@@ -91,9 +97,11 @@ export function PropertyCard({
 
           {fromPrice ? (
             <p className="pt-1 text-sm">
-              <span className="font-semibold text-foreground">
-                {formatCurrency(fromPrice.amount, fromPrice.currency)}
-              </span>{" "}
+              <ConvertedPrice
+                amount={fromPrice.amount}
+                currency={fromPrice.currency}
+                className="font-semibold text-foreground"
+              />{" "}
               <span className="text-muted-foreground">/ night</span>
             </p>
           ) : null}

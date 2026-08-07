@@ -7,6 +7,7 @@ import { StatCard } from "@/components/admin/stat-card";
 import { MonthlyBarChart } from "@/components/admin/charts/monthly-bar-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateRange } from "@/utils/date";
 import { format } from "date-fns";
@@ -106,9 +107,7 @@ export default async function AdminOverviewPage() {
           </CardHeader>
           <CardContent>
             {recentBookings.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-                No bookings yet.
-              </div>
+              <EmptyState icon={CalendarCheck} title="No bookings yet" className="py-8" />
             ) : (
               <div className="space-y-2">
                 {recentBookings.map((booking) => (
@@ -149,9 +148,7 @@ export default async function AdminOverviewPage() {
           </CardHeader>
           <CardContent>
             {recentUsers.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-                No users yet.
-              </div>
+              <EmptyState icon={Users} title="No users yet" className="py-8" />
             ) : (
               <div className="space-y-2">
                 {recentUsers.map((user) => (

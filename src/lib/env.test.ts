@@ -5,9 +5,11 @@ const REQUIRED_KEYS = ["DATABASE_URL", "NEXTAUTH_SECRET"] as const;
 const PRODUCTION_ONLY_KEYS = [
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
+  "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
   "CLOUDINARY_CLOUD_NAME",
   "CLOUDINARY_API_KEY",
   "CLOUDINARY_API_SECRET",
+  "CRON_SECRET",
 ] as const;
 
 const ALL_KEYS = [...REQUIRED_KEYS, ...PRODUCTION_ONLY_KEYS, "NODE_ENV"] as const;
@@ -64,9 +66,11 @@ describe("validateEnv", () => {
       NEXTAUTH_SECRET: "s",
       STRIPE_SECRET_KEY: "sk_live_x",
       STRIPE_WEBHOOK_SECRET: "whsec_x",
+      NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_live_x",
       CLOUDINARY_CLOUD_NAME: "cloud",
       CLOUDINARY_API_KEY: "key",
       CLOUDINARY_API_SECRET: "secret",
+      CRON_SECRET: "cron-secret",
     });
     expect(() => validateEnv()).not.toThrow();
   });

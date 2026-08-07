@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,7 +99,8 @@ export function ExperienceAvailabilityManager({
             )}
           />
         </div>
-        <Button type="submit" disabled={submitting} className="sm:col-span-1">
+        <Button type="submit" disabled={submitting} className="gap-2 sm:col-span-1">
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {submitting ? "Saving…" : "Save"}
         </Button>
       </form>

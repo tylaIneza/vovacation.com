@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import * as Sentry from "@sentry/nextjs";
 import { Button } from "@/components/ui/button";
 
 interface ErrorStateProps {
@@ -21,6 +22,7 @@ export function ErrorState({ error, retry, section, homeHref = "/" }: ErrorState
     // server logs (see logger.ts) via Next's own error handling upstream of
     // this client boundary.
     console.error(`[error-boundary${section ? `:${section}` : ""}]`, error);
+    Sentry.captureException(error, { tags: { boundary: section ?? "root" } });
   }, [error, section]);
 
   return (

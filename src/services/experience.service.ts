@@ -3,8 +3,13 @@ import { stripe } from "@/lib/stripe";
 import { Prisma } from "@prisma/client";
 import { EmailService } from "@/lib/email/email-service";
 import { logger } from "@/lib/logger";
+import { cached, CACHE_KEYS, CACHE_TTL_SECONDS } from "@/lib/cache";
 
 export async function getActiveExperiences() {
+  return cached(CACHE_KEYS.activeExperiences, CACHE_TTL_SECONDS.medium, getActiveExperiencesUncached);
+}
+
+async function getActiveExperiencesUncached() {
   try {
     return await prisma.experience.findMany({
       where: { deletedAt: null, active: true },
@@ -219,9 +224,11 @@ export async function cancelExperienceBooking(bookingId: string, userId: string)
   // See cancelBooking() in booking.service.ts: never mark a payment REFUNDED
   // without actually refunding it through Stripe first.
   const wasPaid = booking.payment?.status === "SUCCESS";
+  let stripeRefundId: string | undefined;
   if (wasPaid && booking.payment?.transactionId) {
     try {
-      await stripe.refunds.create({ payment_intent: booking.payment.transactionId });
+      const stripeRefund = await stripe.refunds.create({ payment_intent: booking.payment.transactionId });
+      stripeRefundId = stripeRefund.id;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Refund failed";
       logger.error("refund.failed", { bookingId, bookingNumber: booking.bookingNumber, kind: "experience", error: message });
@@ -236,6 +243,15 @@ export async function cancelExperienceBooking(bookingId: string, userId: string)
           prisma.experiencePayment.updateMany({
             where: { experienceBookingId: bookingId },
             data: { status: "REFUNDED" as const },
+          }),
+          prisma.refund.create({
+            data: {
+              experiencePaymentId: booking.payment!.id,
+              amount: booking.payment!.amount,
+              reason: "Guest cancellation — experiences are always fully refunded",
+              stripeRefundId,
+              status: "PROCESSED",
+            },
           }),
         ]
       : []),
@@ -253,8 +269,9 @@ export async function cancelExperienceBooking(bookingId: string, userId: string)
     guestName: booking.user.firstName,
     propertyName: booking.experience.title,
     bookingNumber: booking.bookingNumber,
-    refunded: wasPaid,
-    amount: booking.totalAmount.toNumber(),
+    hadPayment: wasPaid,
+    refundAmount: wasPaid ? booking.totalAmount.toNumber() : 0,
+    refundPercent: 100,
     currency: booking.currency,
   });
 

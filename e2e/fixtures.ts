@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { generateReferralCode } from "@/services/referral.service";
 
 /**
  * Every account/booking/property these specs create is prefixed this way,
@@ -32,6 +33,7 @@ export async function createVerifiedUser(role: "CUSTOMER" | "HOTEL_OWNER" = "CUS
       countryId: country.id,
       emailVerified: new Date(),
       termsAcceptedAt: new Date(),
+      referralCode: generateReferralCode(),
     },
   });
 

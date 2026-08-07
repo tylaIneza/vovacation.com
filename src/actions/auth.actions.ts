@@ -7,6 +7,8 @@ import { createAndSendVerificationEmail, consumeVerificationToken } from "@/lib/
 import { EmailService } from "@/lib/email/email-service";
 import { isRateLimited, recordAttempt } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
+import { captureEvent } from "@/lib/analytics/posthog-server";
+import { generateReferralCode, findReferrerByCode } from "@/services/referral.service";
 import {
   registerSchema,
   partnerRegisterSchema,
@@ -55,6 +57,10 @@ export async function registerUser(input: RegisterInput) {
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
+  // A typo'd/stale referral code just means no referrer — it never blocks
+  // registration (see findReferrerByCode's own doc comment).
+  const referrer = parsed.data.referralCode ? await findReferrerByCode(parsed.data.referralCode) : null;
+
   const user = await prisma.user.create({
     data: {
       firstName: parsed.data.firstName,
@@ -65,10 +71,13 @@ export async function registerUser(input: RegisterInput) {
       countryId: parsed.data.countryId,
       termsAcceptedAt: new Date(),
       role: "CUSTOMER",
+      referralCode: generateReferralCode(),
+      referredById: referrer?.id,
     },
   });
 
-  logger.info("auth.registered", { userId: user.id, role: "CUSTOMER" });
+  logger.info("auth.registered", { userId: user.id, role: "CUSTOMER", referred: Boolean(referrer) });
+  captureEvent(user.id, "user_registered", { role: "CUSTOMER", referred: Boolean(referrer) });
   await createAndSendVerificationEmail(parsed.data.email);
 
   return { success: true as const };
@@ -100,10 +109,18 @@ export async function registerPartner(input: PartnerRegisterInput) {
       businessName: parsed.data.businessName || null,
       termsAcceptedAt: new Date(),
       role: "HOTEL_OWNER",
+      referralCode: generateReferralCode(),
     },
   });
 
   logger.info("auth.registered", { userId: user.id, role: "HOTEL_OWNER" });
+  // Also the start of the "partner onboarding" funnel (see
+  // docs/Monitoring.md's Analytics section) — the rest of that funnel
+  // (verification, first property submitted, first property approved) is
+  // already covered indirectly via the recordAuditLog -> PostHog forward
+  // in audit-log.ts, since property submission/approval both call
+  // recordAuditLog.
+  captureEvent(user.id, "partner_registered", {});
   await createAndSendVerificationEmail(parsed.data.email);
 
   return { success: true as const };

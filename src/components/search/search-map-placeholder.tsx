@@ -28,6 +28,12 @@ export function SearchMapPlaceholder({ points }: SearchMapPlaceholderProps) {
   return (
     <div className="sticky top-20 h-[calc(100vh-6rem)] overflow-hidden rounded-xl border border-border bg-gradient-to-br from-primary-50 to-green-50">
       <div className="relative h-full w-full">
+        {located.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+            <MapPin className="h-8 w-8" aria-hidden="true" />
+            <p className="max-w-[16rem] text-sm">No locations to plot for these results yet.</p>
+          </div>
+        ) : null}
         {located.map((point) => {
           const left = ((point.longitude - bounds.minLng) / lngSpan) * 80 + 10;
           const top = (1 - (point.latitude - bounds.minLat) / latSpan) * 80 + 10;

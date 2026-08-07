@@ -35,18 +35,35 @@ export async function refundBookingAdmin(bookingId: string) {
     return { success: false as const, error: "This booking has no successful payment to refund" };
   }
 
+  let stripeRefundId: string | undefined;
   try {
     if (booking.payment.transactionId) {
-      await stripe.refunds.create({ payment_intent: booking.payment.transactionId });
+      const stripeRefund = await stripe.refunds.create({ payment_intent: booking.payment.transactionId });
+      stripeRefundId = stripeRefund.id;
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Refund failed";
     return { success: false as const, error: message };
   }
 
+  // Same Refund row every guest self-cancellation creates (see
+  // cancelBooking) — an admin-issued manual refund is still a refund, and
+  // the admin refund dashboard reads from this one table, not from
+  // Payment.status alone, so it has to land here too or it would silently
+  // be missing from that view.
   await prisma.$transaction([
     prisma.payment.update({ where: { bookingId }, data: { status: "REFUNDED" } }),
     prisma.booking.update({ where: { id: bookingId }, data: { status: "REFUNDED" } }),
+    prisma.refund.create({
+      data: {
+        paymentId: booking.payment.id,
+        amount: booking.payment.amount,
+        reason: "Manually refunded by admin",
+        stripeRefundId,
+        status: "PROCESSED",
+        processedById: session.user.id,
+      },
+    }),
     prisma.notification.create({
       data: {
         userId: booking.userId,

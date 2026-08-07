@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
+import { Building2 } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getMyProperties } from "@/services/partner/property.service";
 import { PropertyStatusBadge } from "@/components/admin/property-status-badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const metadata: Metadata = { title: "My properties" };
 export const dynamic = "force-dynamic";
@@ -26,13 +28,12 @@ export default async function MyPropertiesPage() {
       </div>
 
       {properties.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-          You haven&apos;t added a property yet.{" "}
-          <Link href="/partner/dashboard/properties/new" className="text-primary hover:underline">
-            Add your first property
-          </Link>
-          .
-        </div>
+        <EmptyState
+          icon={Building2}
+          title="No properties yet"
+          description="Add your first property to start accepting bookings."
+          action={{ label: "Add property", href: "/partner/dashboard/properties/new" }}
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {properties.map((property) => (

@@ -33,4 +33,11 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
+# /api/health (see src/app/api/health/route.ts) returns HTTP 503 when
+# overall status is "unhealthy" — orchestrators (Docker, Kubernetes, ECS)
+# use this to restart/stop routing to a container that's up but broken
+# (DB unreachable, memory exhausted, etc.), not just "process is running".
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -q --spider http://127.0.0.1:3000/api/health || exit 1
+
 CMD ["node", "server.js"]

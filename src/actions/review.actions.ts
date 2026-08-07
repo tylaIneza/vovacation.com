@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { reviewSchema, editReviewSchema, type ReviewInput, type EditReviewInput } from "@/features/review/schemas";
+import { captureEvent } from "@/lib/analytics/posthog-server";
 
 export async function createReview(input: ReviewInput) {
   const session = await auth();
@@ -37,6 +38,7 @@ export async function createReview(input: ReviewInput) {
   });
 
   revalidatePath("/dashboard/reviews");
+  captureEvent(session.user.id, "review_submitted", { propertyId: booking.propertyId, rating: parsed.data.rating });
   return { success: true as const };
 }
 

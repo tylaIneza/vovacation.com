@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { SlidersHorizontal } from "lucide-react";
+import { SearchX, SlidersHorizontal } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { searchProperties } from "@/services/search.service";
+import { getSearchableDestinations } from "@/services/destination.service";
 import { parseSearchFilters } from "@/types/search";
+import { SearchDestinationBar } from "@/components/search/search-destination-bar";
 import { SearchFilters } from "@/components/search/search-filters";
 import { SearchSort } from "@/components/search/search-sort";
 import { PropertyResultCard } from "@/components/search/property-result-card";
@@ -11,6 +13,7 @@ import { SearchPagination } from "@/components/search/search-pagination";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/seo/breadcrumbs";
+import { EmptyState } from "@/components/ui/empty-state";
 import { canonicalAlternates } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
@@ -50,9 +53,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const rawParams = await searchParams;
   const filters = parseSearchFilters(rawParams);
 
-  const [{ results, total, pageSize }, amenities] = await Promise.all([
+  const [{ results, total, pageSize }, amenities, searchableDestinations] = await Promise.all([
     searchProperties(filters),
     prisma.amenity.findMany({ orderBy: { name: "asc" }, take: 12 }).catch(() => []),
+    getSearchableDestinations(),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -62,6 +66,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       <Breadcrumbs
         items={filters.destination ? [{ name: `Stays in ${filters.destination}`, path: "/search" }] : [{ name: "Search", path: "/search" }]}
       />
+      <div className="mt-4">
+        <SearchDestinationBar destinations={searchableDestinations} />
+      </div>
+
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold">
@@ -97,9 +105,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
         <div className="space-y-4">
           {results.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-12 text-center text-muted-foreground">
-              No stays match your filters yet. Try widening your search.
-            </div>
+            <EmptyState
+              icon={SearchX}
+              title="No stays match your filters"
+              description="Try widening your search, or clear your filters to see everything available."
+              action={{ label: "Clear filters", href: "/search" }}
+              className="p-12"
+            />
           ) : (
             results.map((property, index) => (
               <PropertyResultCard key={property.id} {...property} priority={index === 0} />

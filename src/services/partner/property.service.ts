@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { format } from "date-fns";
+import { computePartnerBadges } from "@/lib/badges";
 
 export async function getMyProperties(ownerId: string) {
   return prisma.property.findMany({
@@ -17,7 +18,18 @@ export async function getMyPropertyById(propertyId: string, ownerId: string) {
       amenities: { include: { amenity: true } },
       rooms: {
         where: { deletedAt: null },
-        include: { images: { orderBy: { order: "asc" } }, availability: { orderBy: { date: "asc" } } },
+        include: {
+          images: { orderBy: { order: "asc" } },
+          availability: { orderBy: { date: "asc" } },
+          // Actual occupied date ranges, straight from Booking — the same
+          // source of truth assertRoomAvailableTx uses to prevent double
+          // booking (RoomAvailability.bookedUnits is never incremented
+          // anywhere, so it can't be trusted for this).
+          bookings: {
+            where: { status: { in: ["CONFIRMED", "PENDING"] }, checkOutDate: { gte: new Date() } },
+            select: { checkInDate: true, checkOutDate: true },
+          },
+        },
       },
       country: true,
       city: true,
@@ -52,6 +64,33 @@ export async function getMyPropertyStats(ownerId: string) {
     totalBookings: bookings,
     recentBookings,
   };
+}
+
+/**
+ * Cross-property stats behind a host's computed badges (see
+ * src/lib/badges.ts) — average rating and completed/cancelled booking
+ * counts across every property this owner has, not per-property, since
+ * that's what "Superhost"-style trust signals are meant to represent.
+ * Used both on the partner dashboard (their own badges) and on a public
+ * property page's "Hosted by" block (badges shown to guests).
+ */
+export async function getOwnerBadgeStats(ownerId: string) {
+  const [owner, ratingAggregate, completedBookingsCount, cancelledBookingsCount] = await Promise.all([
+    prisma.user.findUnique({ where: { id: ownerId }, select: { verificationStatus: true } }),
+    prisma.review.aggregate({
+      where: { property: { ownerId }, status: "APPROVED" },
+      _avg: { rating: true },
+    }),
+    prisma.booking.count({ where: { property: { ownerId }, status: "COMPLETED" } }),
+    prisma.booking.count({ where: { property: { ownerId }, status: "CANCELLED" } }),
+  ]);
+
+  return computePartnerBadges({
+    verificationStatus: owner?.verificationStatus ?? null,
+    averageRating: ratingAggregate._avg.rating,
+    completedBookingsCount,
+    cancelledBookingsCount,
+  });
 }
 
 /** Cheap counts for the sidebar "My Properties" badge — things the owner needs to act on, not just review status. */

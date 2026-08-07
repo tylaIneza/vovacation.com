@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { MapPin } from "lucide-react";
 import { getPopularDestinations } from "@/services/destination.service";
 import { getRegion, type DestinationRegion } from "@/utils/region";
 import { DestinationCard } from "@/components/home/destination-card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { canonicalAlternates } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
@@ -28,7 +30,12 @@ export default async function DestinationsPage() {
       <p className="mt-1 text-sm text-muted-foreground">Explore stays by destination.</p>
 
       {destinations.length === 0 ? (
-        <p className="mt-10 text-center text-muted-foreground">No destinations available right now.</p>
+        <EmptyState
+          icon={MapPin}
+          title="No destinations available right now"
+          description="Check back soon — new places are added regularly."
+          className="mt-10"
+        />
       ) : (
         <div className="mt-8 space-y-12">
           {groups.map((group) => (

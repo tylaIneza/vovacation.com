@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CalendarX } from "lucide-react";
 import { getAdminBookings } from "@/services/admin/booking.service";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { BookingRowActions } from "@/components/admin/booking-row-actions";
@@ -62,8 +64,8 @@ export default async function AdminBookingsPage({ searchParams }: AdminBookingsP
           <TableBody>
             {bookings.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                  No bookings found.
+                <TableCell colSpan={7}>
+                  <EmptyState icon={CalendarX} title="No bookings found" bordered={false} className="py-10" />
                 </TableCell>
               </TableRow>
             ) : (

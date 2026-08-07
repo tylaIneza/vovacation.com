@@ -28,51 +28,68 @@ enum OwnerVerificationStatus {
 }
 
 model User {
-  id                 String                   @id @default(cuid())
-  firstName          String
-  lastName           String
-  email              String                   @unique
-  passwordHash       String? // null when the user only signs in via OAuth
-  phone              String?
-  avatar             String?
-  role               UserRole                 @default(CUSTOMER)
-  emailVerified      DateTime?
-  countryId          String? // set at registration; nullable so existing/seeded users aren't broken
-  businessName       String? // HOTEL_OWNER only, optional per registration spec
-  termsAcceptedAt    DateTime? // ToS/Privacy consent timestamp, recorded at public registration
-  twoFactorEnabled   Boolean                  @default(false)
-  twoFactorSecret    String? // schema-ready; verification flow is a separate future pass
-  verificationStatus OwnerVerificationStatus? @default(PENDING) // HOTEL_OWNER only; null/irrelevant for other roles
-  verificationNote   String?                  @db.Text // reason captured on reject
-  verifiedAt         DateTime?
-  verifiedById       String?
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
-  deletedAt          DateTime? // soft delete
+  id                   String                   @id @default(cuid())
+  firstName            String
+  lastName             String
+  email                String                   @unique
+  passwordHash         String? // null when the user only signs in via OAuth
+  phone                String?
+  avatar               String?
+  role                 UserRole                 @default(CUSTOMER)
+  emailVerified        DateTime?
+  countryId            String? // set at registration; nullable so existing/seeded users aren't broken
+  businessName         String? // HOTEL_OWNER only, optional per registration spec
+  termsAcceptedAt      DateTime? // ToS/Privacy consent timestamp, recorded at public registration
+  marketingOptIn       Boolean                  @default(false) // GDPR: explicit opt-in required, never pre-checked — see docs/Privacy.md
+  marketingOptInAt     DateTime? // when the current marketingOptIn value was last changed, same pattern as termsAcceptedAt
+  twoFactorEnabled     Boolean                  @default(false)
+  twoFactorSecret      String? // schema-ready; verification flow is a separate future pass
+  verificationStatus   OwnerVerificationStatus? @default(PENDING) // HOTEL_OWNER only; null/irrelevant for other roles
+  verificationNote     String?                  @db.Text // reason captured on reject
+  verifiedAt           DateTime?
+  verifiedById         String?
+  stripeCustomerId     String?                  @unique // set lazily on first saved-card attempt, see saved-payment-method.service.ts
+  referralCode         String                   @unique // generated at signup, see referral.service.ts
+  referredById         String? // set at signup if a referral code was used; reward is granted on this user's first COMPLETED booking
+  loyaltyPointsBalance Int                      @default(0) // cached sum of loyaltyTransactions.points — the ledger is the source of truth, this is kept in sync in the same transaction as every ledger write
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  deletedAt            DateTime? // soft delete
 
-  country  Country?     @relation(fields: [countryId], references: [id])
-  accounts Account[]
-  sessions Session[]
-  profile  UserProfile?
+  country    Country?     @relation(fields: [countryId], references: [id])
+  accounts   Account[]
+  sessions   Session[]
+  profile    UserProfile?
+  referredBy User?        @relation("Referrals", fields: [referredById], references: [id])
+  referrals  User[]       @relation("Referrals")
 
-  propertiesOwned    Property[]          @relation("PropertyOwner")
-  propertiesReviewed Property[]          @relation("PropertyReviewer")
-  bookings           Booking[]
-  payments           Payment[]
-  reviews            Review[]
-  wishlist           Wishlist[]
-  savedSearches      SavedSearch[]
-  notifications      Notification[]
-  adminLogs          AdminLog[]          @relation("AdminLogActor")
-  permissions        AdminPermission[]   @relation("AdminPermissionUser")
-  permissionsGranted AdminPermission[]   @relation("AdminPermissionGrantedBy")
-  experienceBookings ExperienceBooking[]
-  experiencePayments ExperiencePayment[]
+  propertiesOwned        Property[]           @relation("PropertyOwner")
+  propertiesReviewed     Property[]           @relation("PropertyReviewer")
+  bookings               Booking[]
+  payments               Payment[]
+  reviews                Review[]
+  wishlist               Wishlist[]
+  savedSearches          SavedSearch[]
+  notifications          Notification[]
+  adminLogs              AdminLog[]           @relation("AdminLogActor")
+  permissions            AdminPermission[]    @relation("AdminPermissionUser")
+  permissionsGranted     AdminPermission[]    @relation("AdminPermissionGrantedBy")
+  experienceBookings     ExperienceBooking[]
+  experiencePayments     ExperiencePayment[]
+  savedPaymentMethods    SavedPaymentMethod[]
+  loyaltyTransactions    LoyaltyTransaction[]
+  giftCardsPurchased     GiftCard[]           @relation("GiftCardPurchaser")
+  referralRewardsGiven   ReferralReward[]     @relation("ReferralRewardsGiven")
+  referralRewardReceived ReferralReward?      @relation("ReferralRewardsReceived")
+  fraudFlags             FraudFlag[]          @relation("FraudFlagUser")
+  fraudFlagsReviewed     FraudFlag[]          @relation("FraudFlagReviewer")
+  refundsProcessed       Refund[]             @relation("RefundProcessor")
 
   @@index([role])
   @@index([deletedAt])
   @@index([countryId])
   @@index([verificationStatus])
+  @@index([referredById])
 }
 
 model UserProfile {
@@ -202,11 +219,11 @@ enum PropertyStatus {
 }
 
 model Property {
-  id                 String         @id @default(cuid())
+  id                 String                 @id @default(cuid())
   ownerId            String // an ADMIN's id (admin-managed inventory) or a HOTEL_OWNER's id (partner-submitted)
   name               String
-  slug               String         @unique
-  description        String?        @db.Text
+  slug               String                 @unique
+  description        String?                @db.Text
   propertyType       PropertyType
   starRating         Int?
   countryId          String
@@ -216,18 +233,19 @@ model Property {
   longitude          Float?
   phone              String?
   email              String?
-  status             PropertyStatus @default(DRAFT)
-  featured           Boolean        @default(false)
+  status             PropertyStatus         @default(DRAFT)
+  featured           Boolean                @default(false)
   submittedAt        DateTime? // when the owner last submitted this property for review
   reviewedAt         DateTime?
   reviewedById       String? // the admin/super admin who made the last APPROVE/REJECT/CHANGES_REQUESTED decision
-  rejectionReason    String?        @db.Text // set on REJECTED/CHANGES_REQUESTED so the owner knows what to fix
+  rejectionReason    String?                @db.Text // set on REJECTED/CHANGES_REQUESTED so the owner knows what to fix
   checkInTime        String? // e.g. "14:00"
   checkOutTime       String? // e.g. "11:00"
-  cancellationPolicy String?        @db.Text
-  paymentPolicy      String?        @db.Text
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  cancellationPolicy String?                @db.Text // free-text detail shown alongside the structured tier below
+  cancellationTier   CancellationPolicyTier @default(MODERATE) // drives the actual refund % computed in cancelBooking — see cancellation-policy.ts
+  paymentPolicy      String?                @db.Text
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
   deletedAt          DateTime? // soft delete
 
   owner      User    @relation("PropertyOwner", fields: [ownerId], references: [id])
@@ -385,6 +403,11 @@ model Booking {
   payment  Payment?
   review   Review?
 
+  loyaltyTransactions LoyaltyTransaction[]
+  giftCardRedemptions GiftCardRedemption[]
+  fraudFlags          FraudFlag[]
+  referralReward      ReferralReward?
+
   @@index([userId])
   @@index([propertyId])
   @@index([roomId])
@@ -414,8 +437,9 @@ model Payment {
   paidAt        DateTime?
   createdAt     DateTime      @default(now())
 
-  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id])
+  booking Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id])
+  refunds Refund[]
 
   @@index([userId])
   @@index([status])
@@ -656,10 +680,11 @@ model ExperienceBooking {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  user         User                   @relation(fields: [userId], references: [id])
-  experience   Experience             @relation(fields: [experienceId], references: [id])
-  availability ExperienceAvailability @relation(fields: [availabilityId], references: [id])
-  payment      ExperiencePayment?
+  user                User                   @relation(fields: [userId], references: [id])
+  experience          Experience             @relation(fields: [experienceId], references: [id])
+  availability        ExperienceAvailability @relation(fields: [availabilityId], references: [id])
+  payment             ExperiencePayment?
+  giftCardRedemptions GiftCardRedemption[]
 
   @@index([userId])
   @@index([experienceId])
@@ -681,8 +706,225 @@ model ExperiencePayment {
 
   experienceBooking ExperienceBooking @relation(fields: [experienceBookingId], references: [id], onDelete: Cascade)
   user              User              @relation(fields: [userId], references: [id])
+  refunds           Refund[]
 
   @@index([userId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Cancellation policy — the tier drives the actual refund percentage
+// computed in cancellation-policy.ts. cancellationPolicy (free text, above
+// on Property) is shown alongside it for property-specific detail, but the
+// tier is what the refund math actually uses.
+// ---------------------------------------------------------------------------
+
+enum CancellationPolicyTier {
+  FLEXIBLE // full refund up to 24h before check-in
+  MODERATE // full refund up to 5 days before check-in, 50% after
+  STRICT // 50% refund up to 7 days before check-in, none after
+}
+
+// ---------------------------------------------------------------------------
+// Gift cards — purchasable by any user, or system-issued as a referral
+// reward (purchaserId null in that case). Redeemable at checkout for
+// stays or experiences; balance decrements per redemption rather than
+// being all-or-nothing, so a card can be used across multiple bookings.
+// ---------------------------------------------------------------------------
+
+enum GiftCardStatus {
+  ACTIVE
+  DEPLETED // balance reached 0
+  CANCELLED
+}
+
+model GiftCard {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  initialValue   Decimal        @db.Decimal(10, 2)
+  balance        Decimal        @db.Decimal(10, 2)
+  currency       String         @default("USD")
+  purchaserId    String? // null for system-issued cards (e.g. referral rewards)
+  recipientEmail String?
+  recipientName  String?
+  message        String?        @db.Text
+  status         GiftCardStatus @default(ACTIVE)
+  createdAt      DateTime       @default(now())
+
+  purchaser   User?                @relation("GiftCardPurchaser", fields: [purchaserId], references: [id])
+  redemptions GiftCardRedemption[]
+
+  @@index([status])
+  @@index([purchaserId])
+}
+
+model GiftCardRedemption {
+  id                  String   @id @default(cuid())
+  giftCardId          String
+  bookingId           String?
+  experienceBookingId String?
+  amount              Decimal  @db.Decimal(10, 2)
+  createdAt           DateTime @default(now())
+
+  giftCard          GiftCard           @relation(fields: [giftCardId], references: [id])
+  booking           Booking?           @relation(fields: [bookingId], references: [id])
+  experienceBooking ExperienceBooking? @relation(fields: [experienceBookingId], references: [id])
+
+  @@index([giftCardId])
+  @@index([bookingId])
+}
+
+// ---------------------------------------------------------------------------
+// Loyalty points — an append-only ledger (source of truth for every earn/
+// redeem event) plus a cached balance on User for fast reads. The cache is
+// only ever written in the same $transaction as a ledger insert, so it can
+// never drift from the sum of loyaltyTransactions.points for that user.
+// ---------------------------------------------------------------------------
+
+enum LoyaltyTransactionType {
+  EARNED
+  REDEEMED
+  ADJUSTED // manual admin correction
+}
+
+model LoyaltyTransaction {
+  id        String                 @id @default(cuid())
+  userId    String
+  points    Int // positive = earned/added, negative = redeemed
+  type      LoyaltyTransactionType
+  bookingId String?
+  reason    String
+  createdAt DateTime               @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Referrals — every user gets a referralCode at signup (see User model).
+// A reward is granted once, when the referred user's first booking reaches
+// COMPLETED — refereeId is unique so that can only ever happen once per
+// referred user, which is what actually prevents double-granting.
+// ---------------------------------------------------------------------------
+
+model ReferralReward {
+  id               String   @id @default(cuid())
+  referrerId       String
+  refereeId        String   @unique
+  rewardAmount     Decimal  @db.Decimal(10, 2)
+  currency         String   @default("USD")
+  triggerBookingId String?  @unique
+  giftCardId       String? // the system-issued gift card each party's reward was paid out as
+  grantedAt        DateTime @default(now())
+
+  referrer       User     @relation("ReferralRewardsGiven", fields: [referrerId], references: [id])
+  referee        User     @relation("ReferralRewardsReceived", fields: [refereeId], references: [id])
+  triggerBooking Booking? @relation(fields: [triggerBookingId], references: [id])
+
+  @@index([referrerId])
+}
+
+// ---------------------------------------------------------------------------
+// Saved payment methods — only ever a mirror of what Stripe itself returns
+// as safe-to-display metadata (brand/last4/expiry). The real card data
+// lives in Stripe's vault via SetupIntent; this app never sees or stores it.
+// ---------------------------------------------------------------------------
+
+model SavedPaymentMethod {
+  id                    String   @id @default(cuid())
+  userId                String
+  stripePaymentMethodId String   @unique
+  brand                 String
+  last4                 String
+  expMonth              Int
+  expYear               Int
+  isDefault             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Fraud monitoring — rule-based heuristic flags (velocity, mismatched
+// signals) computed at booking creation. Not an ML system; see
+// fraud.service.ts for the exact rules and their documented rationale.
+// ---------------------------------------------------------------------------
+
+enum FraudFlagSeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum FraudFlagStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+model FraudFlag {
+  id           String            @id @default(cuid())
+  bookingId    String?
+  userId       String?
+  reason       String
+  severity     FraudFlagSeverity
+  status       FraudFlagStatus   @default(OPEN)
+  metadata     Json?
+  createdAt    DateTime          @default(now())
+  reviewedById String?
+  reviewedAt   DateTime?
+
+  booking    Booking? @relation(fields: [bookingId], references: [id])
+  user       User?    @relation("FraudFlagUser", fields: [userId], references: [id])
+  reviewedBy User?    @relation("FraudFlagReviewer", fields: [reviewedById], references: [id])
+
+  @@index([status])
+  @@index([userId])
+  @@index([bookingId])
+}
+
+// ---------------------------------------------------------------------------
+// Refunds — supports partial refunds (cancellation-policy-driven or
+// admin-issued) with a real Stripe refund reference, separate from Payment
+// so one payment can have more than one refund event over time.
+// ---------------------------------------------------------------------------
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+// Exactly one of paymentId/experiencePaymentId is set per row — a stay
+// refund or an experience refund, never both — same nullable-pair pattern
+// GiftCardRedemption already uses for bookingId/experienceBookingId, kept
+// consistent here rather than inventing a second way to model "which
+// booking type this belongs to". Not enforced by a DB constraint (MySQL
+// CHECK support is limited here), only by the two call sites that create
+// these rows (cancelBooking/refundBookingAdmin set paymentId;
+// cancelExperienceBooking sets experiencePaymentId).
+model Refund {
+  id                 String       @id @default(cuid())
+  paymentId          String?
+  experiencePaymentId String?
+  amount             Decimal      @db.Decimal(10, 2)
+  reason             String?
+  stripeRefundId     String?      @unique
+  status             RefundStatus @default(PENDING)
+  createdAt          DateTime     @default(now())
+  processedById      String?
+
+  payment           Payment?           @relation(fields: [paymentId], references: [id])
+  experiencePayment ExperiencePayment? @relation(fields: [experiencePaymentId], references: [id])
+  processedBy       User?              @relation("RefundProcessor", fields: [processedById], references: [id])
+
+  @@index([paymentId])
+  @@index([experiencePaymentId])
   @@index([status])
 }
 
@@ -744,20 +986,59 @@ model AdminPermission {
   @@index([userId])
 }
 
-model AdminLog {
-  id          String   @id @default(cuid())
-  adminId     String
-  action      String
-  entityType  String?
-  entityId    String?
-  description String?  @db.Text
-  ipAddress   String?
-  userAgent   String?  @db.Text
-  createdAt   DateTime @default(now())
+// SUCCESS/FAILURE — e.g. a failed login attempt is still worth an audit
+// row (see recordAuditLog's failure-aware callers), which is also why
+// adminId below is nullable: a failed login by an email that doesn't
+// match any account has no valid User id to attach to.
+enum AuditResult {
+  SUCCESS
+  FAILURE
+}
 
-  admin User @relation("AdminLogActor", fields: [adminId], references: [id])
+model AdminLog {
+  id            String      @id @default(cuid())
+  adminId       String?
+  action        String
+  entityType    String?
+  entityId      String?
+  description   String?     @db.Text
+  ipAddress     String?
+  userAgent     String?     @db.Text
+  requestId     String? // correlates with the x-request-id set in proxy.ts — see docs/Monitoring.md
+  result        AuditResult @default(SUCCESS)
+  previousValue Json? // structured before/after diff for changes worth auditing (permission grants, coupon edits, ...) — description stays for free-text context, this is for machine-diffable state
+  newValue      Json?
+  createdAt     DateTime    @default(now())
+
+  admin User? @relation("AdminLogActor", fields: [adminId], references: [id])
 
   @@index([adminId])
   @@index([createdAt])
   @@index([entityType, entityId])
+  @@index([requestId])
+}
+
+enum RateLimitScope {
+  LOGIN
+  REGISTRATION
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+  WEBHOOK
+}
+
+// A row per *blocked* request, not per attempt — isRateLimited() (see
+// src/lib/rate-limit.ts) only writes here when it actually returns true,
+// so this table stays small (abuse events, not routine traffic) and is
+// what powers the /admin/rate-limits dashboard (Section 8). `identifier`
+// is whatever the limiter keyed on (an email for login/registration/reset,
+// an IP for webhook signature failures) — never a password or token.
+model RateLimitEvent {
+  id         String         @id @default(cuid())
+  scope      RateLimitScope
+  identifier String
+  ipAddress  String?
+  createdAt  DateTime       @default(now())
+
+  @@index([scope, createdAt])
+  @@index([identifier])
 }

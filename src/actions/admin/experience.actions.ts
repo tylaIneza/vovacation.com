@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/authorization";
 import { recordAuditLog } from "@/lib/audit-log";
+import { invalidateCache, CACHE_KEYS } from "@/lib/cache";
 import {
   experienceSchema,
   experienceAvailabilitySchema,
@@ -55,6 +56,7 @@ export async function createExperience(input: ExperienceInput) {
   revalidatePath("/admin/experiences");
   revalidatePath("/experiences");
   revalidatePath(`/experiences/${experience.slug}`);
+  await invalidateCache(CACHE_KEYS.activeExperiences);
   return { success: true as const, id: experience.id };
 }
 
@@ -96,6 +98,7 @@ export async function updateExperience(id: string, input: ExperienceInput) {
   revalidatePath(`/admin/experiences/${id}`);
   revalidatePath("/experiences");
   revalidatePath(`/experiences/${experience.slug}`);
+  await invalidateCache(CACHE_KEYS.activeExperiences);
   return { success: true as const };
 }
 
@@ -117,6 +120,7 @@ export async function deleteExperience(id: string) {
   revalidatePath("/admin/experiences");
   revalidatePath("/experiences");
   revalidatePath(`/experiences/${experience.slug}`);
+  await invalidateCache(CACHE_KEYS.activeExperiences);
   return { success: true as const };
 }
 

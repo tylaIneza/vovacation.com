@@ -1,9 +1,12 @@
 import { format } from "date-fns";
 import { Star } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { GUEST_BADGE_DEFINITIONS, type GuestBadgeId } from "@/lib/badges";
 
 interface ReviewCardProps {
   reviewerName: string;
   reviewerAvatar: string | null;
+  reviewerBadges: GuestBadgeId[];
   rating: number;
   title: string | null;
   comment: string | null;
@@ -13,6 +16,7 @@ interface ReviewCardProps {
 export function ReviewCard({
   reviewerName,
   reviewerAvatar,
+  reviewerBadges,
   rating,
   title,
   comment,
@@ -30,7 +34,14 @@ export function ReviewCard({
           )}
         </div>
         <div>
-          <p className="text-sm font-medium">{reviewerName}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-sm font-medium">{reviewerName}</p>
+            {reviewerBadges.map((badgeId) => (
+              <Badge key={badgeId} variant="outline" title={GUEST_BADGE_DEFINITIONS[badgeId].description}>
+                {GUEST_BADGE_DEFINITIONS[badgeId].label}
+              </Badge>
+            ))}
+          </div>
           <p className="text-xs text-muted-foreground">{format(createdAt, "MMMM yyyy")}</p>
         </div>
         <span className="ml-auto flex items-center gap-1 rounded-md bg-primary-600 px-1.5 py-0.5 text-xs font-semibold text-white">

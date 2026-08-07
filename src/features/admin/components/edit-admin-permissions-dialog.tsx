@@ -11,6 +11,7 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { updateAdminPermissions } from "@/actions/admin/admin-management.actions";
@@ -102,7 +103,8 @@ export function EditAdminPermissionsDialog({
           })}
         </div>
         <DialogFooter>
-          <Button onClick={handleSave} disabled={submitting}>
+          <Button onClick={handleSave} className="gap-2" disabled={submitting}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {submitting ? "Saving…" : "Save permissions"}
           </Button>
         </DialogFooter>

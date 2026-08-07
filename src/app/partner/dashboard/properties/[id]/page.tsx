@@ -122,6 +122,7 @@ export default async function EditPartnerPropertyPage({ params }: EditPartnerPro
               name: room.name,
               quantity: room.quantity,
               availability: room.availability,
+              bookings: room.bookings,
             }))}
           />
         </div>
@@ -137,6 +138,7 @@ export default async function EditPartnerPropertyPage({ params }: EditPartnerPro
             defaultValues={{
               checkInTime: property.checkInTime ?? "",
               checkOutTime: property.checkOutTime ?? "",
+              cancellationTier: property.cancellationTier,
               cancellationPolicy: property.cancellationPolicy ?? "",
               paymentPolicy: property.paymentPolicy ?? "",
             }}

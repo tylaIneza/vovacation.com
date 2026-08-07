@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Expand, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { blurDataURL } from "@/lib/image-placeholder";
 
 interface PropertyGalleryProps {
   images: { url: string; altText: string | null }[];
@@ -35,6 +36,8 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
                 sizes="100vw"
                 priority={index === 0}
                 className="object-cover"
+                placeholder="blur"
+                blurDataURL={blurDataURL()}
               />
             ) : (
               <div className="h-full w-full bg-gradient-to-br from-primary-200 to-green-200" />
@@ -43,12 +46,20 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
         ))}
       </div>
 
-      {/* Desktop: hero + thumbnail grid */}
-      <div className="hidden grid-cols-4 grid-rows-2 gap-2 sm:grid" style={{ height: 420 }}>
+      {/* Desktop: hero + thumbnail grid — a single photo gets the full
+          width instead of leaving the other half of the grid blank, which
+          is common for newly-listed properties with only one photo so far. */}
+      <div
+        className={cn("hidden gap-2 sm:grid", photos.length > 1 ? "grid-cols-4 grid-rows-2" : "grid-cols-1")}
+        style={{ height: 420 }}
+      >
         <button
           type="button"
           onClick={() => setLightboxIndex(0)}
-          className="relative col-span-2 row-span-2 overflow-hidden rounded-l-xl bg-muted"
+          className={cn(
+            "relative overflow-hidden bg-muted",
+            photos.length > 1 ? "col-span-2 row-span-2 rounded-l-xl" : "rounded-xl",
+          )}
         >
           {photos[0]?.url ? (
             <Image
@@ -58,6 +69,8 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
               sizes="50vw"
               priority
               className="object-cover"
+              placeholder="blur"
+              blurDataURL={blurDataURL()}
             />
           ) : (
             <div className="h-full w-full bg-gradient-to-br from-primary-200 to-green-200" />
@@ -80,6 +93,8 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
               fill
               sizes="25vw"
               className="object-cover"
+              placeholder="blur"
+              blurDataURL={blurDataURL()}
             />
             {index === 3 && photos.length > 5 ? (
               <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/50 text-sm font-medium text-white">
@@ -88,6 +103,23 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
             ) : null}
           </button>
         ))}
+        {photos.length > 1 && photos.length < 5
+          ? Array.from({ length: 5 - photos.length }).map((_, index) => {
+              const slotIndex = photos.length - 1 + index;
+              return (
+                <div
+                  key={`empty-${index}`}
+                  className={cn(
+                    "flex items-center justify-center bg-muted/50 text-muted-foreground",
+                    slotIndex === 1 && "rounded-tr-xl",
+                    slotIndex === 3 && "rounded-br-xl",
+                  )}
+                >
+                  <Expand className="h-5 w-5 opacity-40" aria-hidden="true" />
+                </div>
+              );
+            })
+          : null}
       </div>
 
       <Dialog open={lightboxIndex !== null} onOpenChange={(open) => !open && setLightboxIndex(null)}>
@@ -99,6 +131,7 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
           <button
             type="button"
             onClick={() => setLightboxIndex(null)}
+            aria-label="Close photo gallery"
             className="absolute right-4 top-4 z-10 rounded-full bg-black/50 p-2 text-white"
           >
             <X className="h-5 w-5" />
@@ -111,6 +144,8 @@ export function PropertyGallery({ images, propertyName }: PropertyGalleryProps) 
                 fill
                 sizes="90vw"
                 className="object-contain"
+                placeholder="blur"
+                blurDataURL={blurDataURL()}
               />
             </div>
           ) : null}

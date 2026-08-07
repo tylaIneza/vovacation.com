@@ -1,6 +1,7 @@
-import { Star } from "lucide-react";
+import { MessageSquare, Star } from "lucide-react";
 import { RatingBreakdown } from "./rating-breakdown";
 import { ReviewCard } from "./review-card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { reviewScoreLabel } from "@/utils/reviews";
 import type { PropertyReviewDetail } from "@/services/review.service";
 
@@ -9,9 +10,12 @@ export function ReviewsSection({ detail }: { detail: PropertyReviewDetail }) {
     return (
       <div>
         <h2 className="font-display text-xl font-semibold">Reviews</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          No reviews yet — be the first to stay and share your experience.
-        </p>
+        <EmptyState
+          icon={MessageSquare}
+          title="No reviews yet"
+          description="Be the first to stay and share your experience."
+          className="mt-4 py-10"
+        />
       </div>
     );
   }
@@ -43,6 +47,7 @@ export function ReviewsSection({ detail }: { detail: PropertyReviewDetail }) {
             key={review.id}
             reviewerName={review.reviewerName}
             reviewerAvatar={review.reviewerAvatar}
+            reviewerBadges={review.reviewerBadges}
             rating={review.rating}
             title={review.title}
             comment={review.comment}

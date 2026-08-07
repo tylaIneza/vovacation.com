@@ -2,8 +2,15 @@ import type { PropertyType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getPropertyRatings } from "@/services/review.service";
 import { publiclyBookableFilter } from "@/lib/property-visibility";
+import { cached, CACHE_KEYS, CACHE_TTL_SECONDS } from "@/lib/cache";
 
 export async function getFeaturedProperties(limit = 8) {
+  return cached(`${CACHE_KEYS.featuredProperties}:${limit}`, CACHE_TTL_SECONDS.medium, () =>
+    getFeaturedPropertiesUncached(limit),
+  );
+}
+
+async function getFeaturedPropertiesUncached(limit: number) {
   try {
     const properties = await prisma.property.findMany({
       where: { status: "APPROVED", deletedAt: null, ...publiclyBookableFilter() },
@@ -106,6 +113,7 @@ export async function getPropertyBySlug(slug: string) {
         country: { select: { id: true, name: true } },
         images: { orderBy: { order: "asc" } },
         amenities: { include: { amenity: true } },
+        owner: { select: { id: true, firstName: true, lastName: true, avatar: true, createdAt: true } },
         rooms: {
           where: { deletedAt: null },
           orderBy: { pricePerNight: "asc" },

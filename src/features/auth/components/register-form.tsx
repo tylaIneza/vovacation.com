@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn } from "next-auth/react";
@@ -25,6 +26,8 @@ interface RegisterFormProps {
 export function RegisterForm({ countries }: RegisterFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const searchParams = useSearchParams();
+  const referralCode = searchParams.get("ref");
 
   const {
     register,
@@ -35,6 +38,14 @@ export function RegisterForm({ countries }: RegisterFormProps) {
     setValue,
     formState: { errors, isValid },
   } = useForm<RegisterInput>({ resolver: zodResolver(registerSchema), mode: "onChange" });
+
+  // A referral link (e.g. /register?ref=VOVAXXXXXXXX from a friend's
+  // dashboard) sets this once on mount — there's no visible field for it,
+  // referredById can only ever be set at signup (see registerUser), so
+  // there's nothing for the user to edit here even if they wanted to.
+  useEffect(() => {
+    if (referralCode) setValue("referralCode", referralCode);
+  }, [referralCode, setValue]);
 
   const password = watch("password");
   const confirmPassword = watch("confirmPassword");

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { computeGuestBadges } from "@/lib/badges";
 
 export interface PropertyRatingSummary {
   average: number;
@@ -43,9 +44,29 @@ export async function getPropertyReviewDetail(propertyId: string, take = 10) {
       where: { propertyId, status: "APPROVED" },
       orderBy: { createdAt: "desc" },
       take,
-      include: { user: { select: { firstName: true, lastName: true, avatar: true } } },
+      include: { user: { select: { firstName: true, lastName: true, avatar: true, emailVerified: true } } },
     }),
   ]);
+
+  // Batched (2 queries total, not 2 per reviewer) badge inputs for whichever
+  // guests appear on this page of reviews — see computeGuestBadges.
+  const reviewerIds = [...new Set(reviews.map((r) => r.userId))];
+  const [completedStays, approvedReviews] = reviewerIds.length
+    ? await Promise.all([
+        prisma.booking.groupBy({
+          by: ["userId"],
+          where: { userId: { in: reviewerIds }, status: "COMPLETED" },
+          _count: { _all: true },
+        }),
+        prisma.review.groupBy({
+          by: ["userId"],
+          where: { userId: { in: reviewerIds }, status: "APPROVED" },
+          _count: { _all: true },
+        }),
+      ])
+    : [[], []];
+  const completedStaysByUser = new Map(completedStays.map((row) => [row.userId, row._count._all]));
+  const approvedReviewsByUser = new Map(approvedReviews.map((row) => [row.userId, row._count._all]));
 
   return {
     average: aggregate._avg.rating ?? 0,
@@ -65,11 +86,31 @@ export async function getPropertyReviewDetail(propertyId: string, take = 10) {
       createdAt: r.createdAt,
       reviewerName: `${r.user.firstName} ${r.user.lastName.charAt(0)}.`,
       reviewerAvatar: r.user.avatar,
+      reviewerBadges: computeGuestBadges({
+        emailVerified: Boolean(r.user.emailVerified),
+        completedBookingsCount: completedStaysByUser.get(r.userId) ?? 0,
+        approvedReviewsCount: approvedReviewsByUser.get(r.userId) ?? 0,
+      }),
     })),
   };
 }
 
 export type PropertyReviewDetail = Awaited<ReturnType<typeof getPropertyReviewDetail>>;
+
+/** A single guest's own badges, for their own profile/dashboard (not the batched, review-page version above). */
+export async function getGuestBadges(userId: string) {
+  const [user, completedBookingsCount, approvedReviewsCount] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { emailVerified: true } }),
+    prisma.booking.count({ where: { userId, status: "COMPLETED" } }),
+    prisma.review.count({ where: { userId, status: "APPROVED" } }),
+  ]);
+
+  return computeGuestBadges({
+    emailVerified: Boolean(user?.emailVerified),
+    completedBookingsCount,
+    approvedReviewsCount,
+  });
+}
 
 export async function getUserReviews(userId: string) {
   try {
