@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Building2, Plus } from "lucide-react";
+import { Building2, Plus, Trash2 } from "lucide-react";
 import { getAdminProperties } from "@/services/admin/property.service";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -40,12 +40,20 @@ export default async function AdminPropertiesPage({ searchParams }: PropertiesPa
           <h1 className="font-display text-2xl font-bold">Properties</h1>
           <p className="text-sm text-muted-foreground">{properties.length} total</p>
         </div>
-        <Button asChild className="gap-2">
-          <Link href="/admin/properties/new">
-            <Plus className="h-4 w-4" />
-            New property
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild className="gap-2">
+            <Link href="/admin/properties/deleted">
+              <Trash2 className="h-4 w-4" />
+              Deleted properties
+            </Link>
+          </Button>
+          <Button asChild className="gap-2">
+            <Link href="/admin/properties/new">
+              <Plus className="h-4 w-4" />
+              New property
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">

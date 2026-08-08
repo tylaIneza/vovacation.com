@@ -31,6 +31,34 @@ export async function getAdminProperties(filters?: { status?: string; search?: s
 
 export type AdminProperty = Awaited<ReturnType<typeof getAdminProperties>>[number];
 
+/**
+ * The "trash" view (/admin/properties/deleted) — the counterpart to
+ * getAdminProperties' `deletedAt: null` default. Its own function rather
+ * than a third filter axis bolted onto getAdminProperties: the ordering
+ * (by deletedAt, not createdAt) and the whole reason for querying it
+ * (finding something to restore or permanently delete) are different
+ * enough to not share one function cleanly.
+ */
+export async function getDeletedProperties() {
+  try {
+    return await prisma.property.findMany({
+      where: { deletedAt: { not: null } },
+      orderBy: { deletedAt: "desc" },
+      take: 100,
+      include: {
+        city: { select: { name: true } },
+        country: { select: { name: true } },
+        owner: { select: { firstName: true, lastName: true, role: true } },
+        _count: { select: { bookings: true } },
+      },
+    });
+  } catch {
+    return [];
+  }
+}
+
+export type DeletedProperty = Awaited<ReturnType<typeof getDeletedProperties>>[number];
+
 export async function getAdminPropertyById(id: string) {
   try {
     return await prisma.property.findUnique({

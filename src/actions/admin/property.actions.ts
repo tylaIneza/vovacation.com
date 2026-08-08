@@ -232,6 +232,75 @@ export async function deleteProperty(propertyId: string) {
   return { success: true as const };
 }
 
+export async function restoreProperty(propertyId: string) {
+  const session = await requirePermission("MANAGE_PROPERTIES");
+
+  const existing = await prisma.property.findUnique({ where: { id: propertyId } });
+  if (!existing) return { success: false as const, error: "Property not found" };
+
+  const property = await prisma.property.update({
+    where: { id: propertyId },
+    data: { deletedAt: null },
+  });
+
+  await recordAuditLog({
+    actorId: session.user.id,
+    action: "RESTORE_PROPERTY",
+    entityType: "Property",
+    entityId: propertyId,
+    description: `Restored archived property "${property.name}"`,
+  });
+
+  revalidatePath("/admin/properties");
+  revalidatePath("/admin/properties/deleted");
+  return { success: true as const };
+}
+
+/**
+ * A true, irreversible delete — distinct from deleteProperty's archive
+ * (soft delete, above). Only reachable from the deleted-properties trash
+ * view (already-archived properties), and re-checked here too: refuses
+ * unless the property is already archived, and unless it has zero
+ * bookings ever. Booking has no cascade delete from Property (see
+ * Property/Booking in schema.prisma) by design — a booking carries real
+ * payment/refund/review history that must never be silently destroyed,
+ * so this never attempts to force through a delete that would need to
+ * take those down with it. Everything else (images, amenities, rooms and
+ * their own images/availability, wishlist entries, deals) cascades away
+ * automatically per the relations declared on Property.
+ */
+export async function deletePropertyPermanently(propertyId: string) {
+  const session = await requirePermission("MANAGE_PROPERTIES");
+
+  const property = await prisma.property.findUnique({ where: { id: propertyId } });
+  if (!property) return { success: false as const, error: "Property not found" };
+
+  if (!property.deletedAt) {
+    return { success: false as const, error: "Archive this property first, then permanently delete it." };
+  }
+
+  const bookingCount = await prisma.booking.count({ where: { propertyId } });
+  if (bookingCount > 0) {
+    return {
+      success: false as const,
+      error: `Can't permanently delete — this property has ${bookingCount} booking${bookingCount === 1 ? "" : "s"}, which would destroy real payment and review history. It stays archived instead.`,
+    };
+  }
+
+  await prisma.property.delete({ where: { id: propertyId } });
+
+  await recordAuditLog({
+    actorId: session.user.id,
+    action: "PERMANENTLY_DELETE_PROPERTY",
+    entityType: "Property",
+    entityId: propertyId,
+    description: `Permanently deleted "${property.name}" (${property.slug})`,
+  });
+
+  revalidatePath("/admin/properties/deleted");
+  return { success: true as const };
+}
+
 export async function createRoom(propertyId: string, input: RoomInput) {
   await requirePermission("MANAGE_PROPERTIES");
   const parsed = roomSchema.safeParse(input);
